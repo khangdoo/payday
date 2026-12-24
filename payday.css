@@ -1,0 +1,119 @@
+@font-face { font-family: "Archivo"; src: url("fonts/archivo-latin.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+/* On iPhone, this makes 1rem follow the person's text size setting. */
+@supports (font: -apple-system-body) { html { font: -apple-system-body; } }
+body { margin: 0; -webkit-font-smoothing: antialiased; }
+h1, h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+button, input { font: inherit; color: inherit; letter-spacing: inherit; }
+button { background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+:root { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); }
+
+/* Every screen fills the phone and grows when text is large. */
+.screen {
+  min-height: 100dvh;
+  max-width: 30rem;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+.screen :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.screen ::selection { background: var(--focus); color: var(--on-focus); }
+.screen h1:focus { outline: none; }
+
+.actions { display: grid; gap: 8px; }
+.bank { margin-bottom: 10px; font-size: 0.9375rem; font-weight: 600; }
+.primary {
+  min-height: 56px;
+  padding: 12px 20px;
+  text-align: center;
+  font-size: 1.125rem;
+  font-weight: 700;
+  transition: transform 140ms var(--ease-out);
+}
+.others { display: flex; flex-wrap: wrap; gap: 8px; }
+.quiet { flex: 1 1 auto; min-height: 48px; padding: 8px 12px; text-align: center; font-weight: 600; transition: transform 140ms var(--ease-out); }
+.primary:active, .quiet:active { transform: scale(0.97); }
+
+.field { display: inline-flex; align-items: baseline; border-bottom: 3px solid currentColor; }
+.field input { width: 3.6ch; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; outline: none; font-variant-numeric: tabular-nums; caret-color: currentColor; }
+.screen .field input:focus-visible { outline: none; }
+.field:focus-within { outline: 3px solid var(--focus); outline-offset: 4px; }
+.editor-note[data-error] { font-weight: 700; }
+
+.explain { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 200ms var(--ease-out), visibility 0s 200ms; }
+.explain[data-open] { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 200ms var(--ease-out), visibility 0s; }
+.explain > div { overflow: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .screen *, .screen *::before, .screen *::after { transition: none !important; animation: none !important; }
+}
+
+/* ---------- The slip ---------- */
+
+.slip {
+  --ground: #b9cad6; --paper: #fbfcfd; --share-fill: #dde7ee; --ink: #14202b; --soft: #44535f;
+  --copy: #ffd23f; --copy-ink: #14202b; --copy-soft: #4a3f10;
+  --focus: #14202b; --on-focus: #ffffff;
+  background: var(--ground); color: var(--ink);
+  font-family: "Archivo", sans-serif;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  gap: 10px;
+}
+body:has(.slip) { background: #b9cad6; }
+
+.slip .paper { background: var(--paper); border-radius: 6px 6px 0 0; }
+
+/* Shading runs across by share of the paycheck: rent at half the paycheck
+   reaches halfway. Rows keep one height, so opening the math never resizes a bill. */
+.slip .piece[hidden] { display: none; }
+.slip .piece { position: relative; }
+.slip .piece > button, .slip .row { width: 100%; min-height: 48px; background: linear-gradient(var(--share-fill) 0 0) 0 0 / var(--share, 0%) 100% no-repeat; padding: 8px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
+.slip .piece > button:active { background-color: color-mix(in srgb, var(--ink) 7%, transparent); }
+.slip .piece > button:focus-visible { outline-offset: -4px; }
+.slip .piece .name { font-weight: 500; }
+.slip .piece small { font-size: 0.875rem; color: var(--soft); font-weight: 400; }
+.slip .piece .amount { font-weight: 650; }
+.slip .head > button { padding-block: 14px; }
+.slip .head .name { font-weight: 700; }
+.slip .head .amount { font-size: 1.375rem; font-weight: 750; }
+.slip .piece .explain p { padding: 0 18px 12px; color: var(--soft); font-size: 0.9375rem; }
+
+/* Perforations: a row of small holes that show the ground through the paper. */
+.slip .piece + .piece::before { content: ""; position: absolute; inset: -2px 0 auto; height: 4px; background: radial-gradient(circle at 5px 2px, var(--ground) 1.6px, transparent 2px) 0 0 / 10px 4px repeat-x; pointer-events: none; }
+
+/* Torn along a row of holes: both edges show the same half circles. */
+.slip .paper { -webkit-mask: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; mask: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; }
+.slip .last {
+  -webkit-mask: radial-gradient(circle at 5px 0, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; mask: radial-gradient(circle at 5px 0, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x;
+  background: var(--copy); color: var(--copy-ink); border-radius: 0 0 6px 6px;
+  flex: 1 0 auto; display: flex; flex-direction: column;
+  padding: 24px 18px 8px;
+  transition: transform 260ms var(--ease-out);
+}
+/* It starts attached and comes away, so the gap reads as a tear. */
+@starting-style { .slip .last { transform: translateY(-10px); } }
+
+.slip h1, .slip .editor-line { font-size: 1.625rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
+.slip .words { display: block; }
+.slip .big, .slip .field { font-size: min(7.5rem, 31vw); font-weight: 800; line-height: 0.95; letter-spacing: -0.04em; }
+.slip .big { display: block; margin: 2px 0 6px -0.04em; }
+.slip .field { display: flex; width: fit-content; max-width: 100%; margin: 2px 0 10px; }
+.slip .editor { flex: 1; display: flex; flex-direction: column; }
+.slip .bank, .slip .editor .actions, .slip .result ~ .actions { margin-top: auto; }
+.slip .why, .slip .editor-note { margin: 10px 0 18px; color: var(--copy-soft); }
+.slip .last .explain p { padding-top: 8px; font-weight: 550; }
+.slip .result { font-size: 2.25rem; }
+.slip .primary { background: var(--copy-ink); color: var(--copy); border-radius: 8px; }
+
+@media (prefers-color-scheme: dark) {
+  .slip { --ground: #0e161d; --paper: #24333f; --share-fill: #33495a; --ink: #edf3f7; --soft: #b3c2cd; --copy: #f5c62e; --focus: #ffffff; --on-focus: #14202b; }
+  .slip .last { --focus: #14202b; }
+  body:has(.slip) { background: #0e161d; }
+}

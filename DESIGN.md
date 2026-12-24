@@ -1,0 +1,141 @@
+---
+name: Payday
+description: The paycheck is a slip of paper, and the last piece is the answer.
+colors:
+  ground: "#b9cad6"
+  paper: "#fbfcfd"
+  share: "#dde7ee"
+  ink: "#14202b"
+  ink-soft: "#44535f"
+  copy-yellow: "#ffd23f"
+  copy-yellow-soft-ink: "#4a3f10"
+  ground-dark: "#0e161d"
+  paper-dark: "#24333f"
+  share-dark: "#33495a"
+  ink-dark: "#edf3f7"
+  ink-soft-dark: "#b3c2cd"
+  copy-yellow-dark: "#f5c62e"
+typography:
+  answer:
+    fontFamily: "Archivo, sans-serif"
+    fontSize: "min(7.5rem, 31vw)"
+    fontWeight: 800
+    lineHeight: 0.95
+    letterSpacing: "-0.04em"
+  result:
+    fontFamily: "Archivo, sans-serif"
+    fontSize: "2.25rem"
+    fontWeight: 700
+    lineHeight: 1.15
+  instruction:
+    fontFamily: "Archivo, sans-serif"
+    fontSize: "1.625rem"
+    fontWeight: 700
+    lineHeight: 1.15
+  body:
+    fontFamily: "Archivo, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: 1.4
+  note:
+    fontFamily: "Archivo, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+rounded:
+  paper: "6px"
+  button: "8px"
+spacing:
+  tear: "10px"
+  screen: "16px"
+  piece: "18px"
+components:
+  button-primary:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.copy-yellow}"
+    rounded: "{rounded.button}"
+    height: "56px"
+---
+
+# Design System: Payday
+
+## Overview
+
+**Creative North Star: "The Slip"**
+
+The owner picked Slip on 2026-12-23 over two other working screens. Sentence put the answer and the math in plain sentences. Split let you drag a line between two halves.
+
+The paycheck is one piece of paper. Bills are pieces of it, joined by perforations. The last piece has come away, turned yellow, and become the instruction. The slip, the two weeks and the number are the same paper changing shape, so all three use the values in this file.
+
+This is an app people use on payday, tired and one-handed. The paper gives it type, color, shading and one tear. Everything else is an ordinary, familiar control.
+
+## Colors
+
+Cool blue-gray and white paper, with one strong yellow that means "this is your answer."
+
+- **Copy Yellow** (#ffd23f, dark #f5c62e): the instruction piece, and the label on its button. Text on it is always dark ink, in both themes.
+- **Ground** (#b9cad6, dark #0e161d): behind the paper. It also shows through the perforations.
+- **Paper** (#fbfcfd, dark #24333f): the paycheck and its pieces.
+- **Share** (#dde7ee, dark #33495a): shading that shows a piece's part of the paycheck.
+- **Ink** (#14202b, dark #edf3f7) and **Soft Ink** (#44535f, dark #b3c2cd): text and smaller notes.
+
+Light or dark follows the phone's setting. There is no switch in the app.
+
+**The One Yellow Rule.** Yellow belongs to the answer. Nothing else on the screen may be yellow.
+
+## Typography
+
+**Font:** Archivo, saved in `fonts/` so it works offline. Numbers are tabular, so they line up and don't shift as they change.
+
+- **Answer** (800, up to 7.5rem): the dollar amount, always the largest thing on the screen.
+- **Result** (700, 2.25rem): what happened after done or skip.
+- **Instruction** (700, 1.625rem): the words around the amount.
+- **Body** (400 to 700, 1rem) and **Note** (400, 0.875rem): piece names, reasons and due dates.
+
+All text except the answer grows with the phone's text size. The answer stops at 31% of the screen width so it never runs off the edge.
+
+## Layout
+
+One column, up to 30rem wide, with 16px margins. The bills come first, then the answer, which fills the rest of the screen with its buttons at the bottom, near the thumb. If text is large, the page grows and scrolls.
+
+## Elevation & Depth
+
+Flat, with no shadows. The gap at the tear is what separates the answer from the paper.
+
+## Shapes
+
+- Paper has 6px outer corners and buttons have 8px.
+- Perforations are rows of small holes, 10px apart, between pieces.
+- Torn edges are half circles on the same 10px spacing, matching on both sides.
+
+**The True Share Rule.** Shading width is the exact share of the paycheck: half the check reaches halfway. Every row keeps the same height, and opening the math never changes another piece's size.
+
+## Components
+
+- **Piece:** name and due date on the left, amount on the right, at least 48px tall. Tap it to see the math right below it.
+- **Answer piece:** the amount, where it goes, one sentence on why, then the buttons.
+- **Primary button:** dark ink on yellow, 56px tall, one per screen.
+- **Quiet buttons:** text only, 48px tall, 8px apart.
+- **Amount field:** the answer becomes editable in place. Errors appear as text below it.
+- **Undo:** always shown after done or skip.
+
+## Motion
+
+- The answer starts attached and comes away by 10px (260ms, `cubic-bezier(0.23, 1, 0.32, 1)`).
+- Math opens in 200ms. Buttons press in 140ms.
+- With reduced motion on, finished results show at once.
+
+The full slip animation is designed in step 4.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** say the person moves the money: "Use your bank app. Payday can't move money."
+- **Do** say what happened in plain words: "Nothing moved this time."
+- **Do** keep every part of the paycheck visible, so the pieces add up to the total.
+
+### Don't:
+
+- **Don't** use size, height or shading that misstates an amount.
+- **Don't** add shadows, badges or decoration to the paper.
+- **Don't** use color as the only sign of anything.
