@@ -289,6 +289,14 @@ export function monthlyExpenses(state) {
 
 // ---------- Done, change, skip ----------
 
+// The most the first move can be. Paying more than a debt's balance makes no
+// sense, so it stops there.
+export function mostYouCanMove(plan) {
+  const [first] = plan.moves;
+  if (!first) return 0;
+  return first.debtId && first.fills ? first.amount : plan.left;
+}
+
 // "Change the amount" for the instruction on screen (the first move).
 // Less than suggested: the rest stays in checking and later moves don't change.
 // More than suggested: it comes out of the later moves, last one first.
@@ -296,8 +304,7 @@ export function changeAmount(plan, amount) {
   checkCents(amount, 'amount');
   const [first, ...rest] = plan.moves;
   if (!first) throw new RangeError('There is nothing to change.');
-  // Paying more than a debt's balance makes no sense, so it stops there.
-  const most = first.debtId && first.fills ? first.amount : plan.left;
+  const most = mostYouCanMove(plan);
   if (amount > most) throw new RangeError(`The most you can move is ${formatMoney(most)}.`);
 
   let over = Math.max(0, amount - first.amount - plan.unassigned);

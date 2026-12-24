@@ -1,119 +1,144 @@
 @font-face { font-family: "Archivo"; src: url("fonts/archivo-latin.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
 
+/* ---------- Basics ---------- */
+
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 /* On iPhone, this makes 1rem follow the person's text size setting. */
 @supports (font: -apple-system-body) { html { font: -apple-system-body; } }
 body { margin: 0; -webkit-font-smoothing: antialiased; }
-h1, h2, p, ul { margin: 0; padding: 0; }
+h1, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 button, input { font: inherit; color: inherit; letter-spacing: inherit; }
 button { background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
-:root { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); }
+:root {
+  --ground: #b9cad6; --paper: #fbfcfd; --share-fill: #dde7ee; --ink: #14202b; --soft: #44535f;
+  --copy: #ffd23f; --copy-ink: #14202b; --copy-soft: #4a3f10;
+  --focus: #14202b; --on-focus: #ffffff;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --row: 48px; --gap: 16px;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ground: #0e161d; --paper: #24333f; --share-fill: #33495a; --ink: #edf3f7; --soft: #b3c2cd; --copy: #f5c62e; --focus: #ffffff; --on-focus: #14202b; }
+}
 
-/* Every screen fills the phone and grows when text is large. */
+/* The screen fills the phone and grows when text is large. */
 .screen {
   min-height: 100dvh;
   max-width: 30rem;
   margin: 0 auto;
+  padding: max(var(--gap), env(safe-area-inset-top)) 16px max(var(--gap), env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  color: var(--ink);
+  font-family: "Archivo", sans-serif;
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
   overflow-wrap: break-word;
 }
-.screen :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.screen ::selection { background: var(--focus); color: var(--on-focus); }
-.screen h1:focus { outline: none; }
+body { background: var(--ground); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+::selection { background: var(--focus); color: var(--on-focus); }
+h1:focus { outline: none; }
 
-.actions { display: grid; gap: 8px; }
-.bank { margin-bottom: 10px; font-size: 0.9375rem; font-weight: 600; }
-.primary {
-  min-height: 56px;
-  padding: 12px 20px;
-  text-align: center;
-  font-size: 1.125rem;
-  font-weight: 700;
-  transition: transform 140ms var(--ease-out);
+/* ---------- Paper ---------- */
+
+/* Torn along a row of holes: both edges show the same half circles. */
+.paper { background: var(--paper); border-radius: 6px 6px 0 0; -webkit-mask: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; mask: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; }
+
+/* Shading runs across by share of the paycheck: rent at half the paycheck
+   reaches halfway. Rows keep one height, so opening the math never resizes a bill. */
+.piece { position: relative; }
+.piece > button { width: 100%; min-height: var(--row); padding: 8px 18px; background: linear-gradient(var(--share-fill) 0 0) 0 0 / var(--share, 0%) 100% no-repeat; }
+.piece > button, .lines li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
+.piece > button:active { background-color: color-mix(in srgb, var(--ink) 7%, transparent); }
+.piece > button:focus-visible { outline-offset: -4px; }
+.name { font-weight: 500; }
+.name small { font-size: 0.875rem; color: var(--soft); font-weight: 400; }
+.amount { font-weight: 650; }
+/* The same dots as the perforations mark every number that opens its math. */
+[data-math] .amount, .big { text-decoration: underline dotted 2px; text-underline-offset: 0.25em; }
+.head > button { min-height: calc(var(--row) + 10px); }
+.head .name { font-weight: 700; }
+.head .amount { font-size: 1.375rem; font-weight: 750; }
+.paper .explain p { padding: 4px 18px 12px; color: var(--soft); font-size: 0.9375rem; }
+.paper .explain .quiet { margin: -8px 6px 8px; }
+.lines { padding: 0 18px 8px; font-size: 0.9375rem; }
+.lines li { padding: 6px 0; }
+
+/* Perforations: a row of small holes that show the ground through the paper. */
+.piece + .piece::before { content: ""; position: absolute; inset: -2px 0 auto; height: 4px; background: radial-gradient(circle at 5px 2px, var(--ground) 1.6px, transparent 2px) 0 0 / 10px 4px repeat-x; pointer-events: none; }
+
+/* ---------- The answer ---------- */
+
+.last {
+  flex: 1 0 auto; display: flex; flex-direction: column;
+  padding: 24px 18px 8px;
+  background: var(--copy); color: var(--copy-ink); border-radius: 0 0 6px 6px;
+  -webkit-mask: radial-gradient(circle at 5px 0, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; mask: radial-gradient(circle at 5px 0, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x;
+  --focus: #14202b; --on-focus: #ffffff;
+  transition: transform 260ms var(--ease-out);
 }
+/* A new piece starts attached and comes away, so the gap reads as a tear. */
+@starting-style { .last.torn { transform: translateY(-10px); } }
+
+/* The vw limits stop long words from splitting at the largest text sizes. */
+h1 { font-size: min(1.625rem, 13vw); font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
+.words { display: block; }
+.big, .field { font-weight: 800; line-height: 0.95; letter-spacing: -0.04em; }
+/* As big as fits: longer amounts get smaller digits, never a second line. */
+.big { display: block; margin: 2px 0 6px -0.04em; font-size: min(var(--answer, 7.5rem), 31vw, 132vw / var(--digits)); white-space: nowrap; text-decoration-thickness: 5px; text-underline-offset: 0.1em; transition: transform 140ms var(--ease-out); transform-origin: left; }
+.big:active { transform: scale(0.97); }
+.why, .note { margin-top: 8px; }
+.last :is(.why, .note) { color: var(--copy-soft); }
+.rest { margin-top: 6px; font-weight: 650; }
+.last .explain p { padding-top: 8px; font-weight: 550; }
+.result { font-size: min(2.25rem, 13vw); }
+.bottom { margin-top: auto; padding-top: 16px; }
+.bank { margin-bottom: 8px; font-size: 0.9375rem; font-weight: 600; }
+
+/* ---------- Typing an amount ---------- */
+
+/* The paycheck starts as one whole piece of paper with nothing torn off. */
+.entry { padding: 28px 18px 24px; border-radius: 6px; -webkit-mask: none; mask: none; }
+.field { display: flex; align-items: baseline; width: 100%; margin: 8px 0 12px; padding-bottom: 4px; border-bottom: 3px solid currentColor; font-size: min(4.5rem, 19vw); }
+.field input { flex: 1; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; outline: none; font-variant-numeric: tabular-nums; caret-color: currentColor; }
+.field:focus-within { border-bottom-width: 6px; margin-bottom: 9px; }
+.entry .note { color: var(--soft); }
+.note[data-error] { color: inherit; font-weight: 700; }
+form .actions { margin-top: 20px; }
+
+/* ---------- Buttons ---------- */
+
+.actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.primary { min-height: 56px; padding: 10px 18px; border: 2px solid transparent; border-radius: 8px; text-align: center; font-size: min(1.125rem, 12vw); font-weight: 700; background: var(--copy-ink); color: var(--copy); }
+.entry .primary { background: var(--ink); color: var(--paper); }
 .others { display: flex; flex-wrap: wrap; gap: 8px; }
-.quiet { flex: 1 1 auto; min-height: 48px; padding: 8px 12px; text-align: center; font-weight: 600; transition: transform 140ms var(--ease-out); }
+.quiet { flex: 1 1 auto; min-height: 48px; padding: 8px 12px; text-align: center; font-weight: 600; }
+.primary, .quiet { transition: transform 140ms var(--ease-out); }
 .primary:active, .quiet:active { transform: scale(0.97); }
 
-.field { display: inline-flex; align-items: baseline; border-bottom: 3px solid currentColor; }
-.field input { width: 3.6ch; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; outline: none; font-variant-numeric: tabular-nums; caret-color: currentColor; }
-.screen .field input:focus-visible { outline: none; }
-.field:focus-within { outline: 3px solid var(--focus); outline-offset: 4px; }
-.editor-note[data-error] { font-weight: 700; }
+/* ---------- Tap a number to see the math ---------- */
 
 .explain { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 200ms var(--ease-out), visibility 0s 200ms; }
 .explain[data-open] { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 200ms var(--ease-out), visibility 0s; }
 .explain > div { overflow: hidden; }
 
+/* ---------- Short screens and reduced motion ---------- */
+
+/* Tighter spacing keeps every button in view. Nothing drops below 44px. */
+@media (max-height: 760px) {
+  :root { --row: 44px; --gap: 8px; --answer: 5.75rem; }
+  .last { padding: 14px 18px 2px; }
+  .bottom { padding-top: 8px; }
+  .bank { font-size: 0.875rem; }
+  .primary { min-height: 52px; }
+  .quiet { min-height: 44px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .screen *, .screen *::before, .screen *::after { transition: none !important; animation: none !important; }
-}
-
-/* ---------- The slip ---------- */
-
-.slip {
-  --ground: #b9cad6; --paper: #fbfcfd; --share-fill: #dde7ee; --ink: #14202b; --soft: #44535f;
-  --copy: #ffd23f; --copy-ink: #14202b; --copy-soft: #4a3f10;
-  --focus: #14202b; --on-focus: #ffffff;
-  background: var(--ground); color: var(--ink);
-  font-family: "Archivo", sans-serif;
-  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
-  gap: 10px;
-}
-body:has(.slip) { background: #b9cad6; }
-
-.slip .paper { background: var(--paper); border-radius: 6px 6px 0 0; }
-
-/* Shading runs across by share of the paycheck: rent at half the paycheck
-   reaches halfway. Rows keep one height, so opening the math never resizes a bill. */
-.slip .piece[hidden] { display: none; }
-.slip .piece { position: relative; }
-.slip .piece > button, .slip .row { width: 100%; min-height: 48px; background: linear-gradient(var(--share-fill) 0 0) 0 0 / var(--share, 0%) 100% no-repeat; padding: 8px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
-.slip .piece > button:active { background-color: color-mix(in srgb, var(--ink) 7%, transparent); }
-.slip .piece > button:focus-visible { outline-offset: -4px; }
-.slip .piece .name { font-weight: 500; }
-.slip .piece small { font-size: 0.875rem; color: var(--soft); font-weight: 400; }
-.slip .piece .amount { font-weight: 650; }
-.slip .head > button { padding-block: 14px; }
-.slip .head .name { font-weight: 700; }
-.slip .head .amount { font-size: 1.375rem; font-weight: 750; }
-.slip .piece .explain p { padding: 0 18px 12px; color: var(--soft); font-size: 0.9375rem; }
-
-/* Perforations: a row of small holes that show the ground through the paper. */
-.slip .piece + .piece::before { content: ""; position: absolute; inset: -2px 0 auto; height: 4px; background: radial-gradient(circle at 5px 2px, var(--ground) 1.6px, transparent 2px) 0 0 / 10px 4px repeat-x; pointer-events: none; }
-
-/* Torn along a row of holes: both edges show the same half circles. */
-.slip .paper { -webkit-mask: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; mask: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; }
-.slip .last {
-  -webkit-mask: radial-gradient(circle at 5px 0, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; mask: radial-gradient(circle at 5px 0, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x;
-  background: var(--copy); color: var(--copy-ink); border-radius: 0 0 6px 6px;
-  flex: 1 0 auto; display: flex; flex-direction: column;
-  padding: 24px 18px 8px;
-  transition: transform 260ms var(--ease-out);
-}
-/* It starts attached and comes away, so the gap reads as a tear. */
-@starting-style { .slip .last { transform: translateY(-10px); } }
-
-.slip h1, .slip .editor-line { font-size: 1.625rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
-.slip .words { display: block; }
-.slip .big, .slip .field { font-size: min(7.5rem, 31vw); font-weight: 800; line-height: 0.95; letter-spacing: -0.04em; }
-.slip .big { display: block; margin: 2px 0 6px -0.04em; }
-.slip .field { display: flex; width: fit-content; max-width: 100%; margin: 2px 0 10px; }
-.slip .editor { flex: 1; display: flex; flex-direction: column; }
-.slip .bank, .slip .editor .actions, .slip .result ~ .actions { margin-top: auto; }
-.slip .why, .slip .editor-note { margin: 10px 0 18px; color: var(--copy-soft); }
-.slip .last .explain p { padding-top: 8px; font-weight: 550; }
-.slip .result { font-size: 2.25rem; }
-.slip .primary { background: var(--copy-ink); color: var(--copy); border-radius: 8px; }
-
-@media (prefers-color-scheme: dark) {
-  .slip { --ground: #0e161d; --paper: #24333f; --share-fill: #33495a; --ink: #edf3f7; --soft: #b3c2cd; --copy: #f5c62e; --focus: #ffffff; --on-focus: #14202b; }
-  .slip .last { --focus: #14202b; }
-  body:has(.slip) { background: #0e161d; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+  .primary:active, .quiet:active, .big:active { transform: none; opacity: 0.7; }
 }

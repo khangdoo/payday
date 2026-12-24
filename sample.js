@@ -2,7 +2,7 @@
 // Never put real pay or bills here: this file is saved in the project's history.
 import { newState } from './money.js';
 
-export const today = { paycheck: 140_000, date: '2027-01-01', nextPayday: '2027-01-15' };
+export const today = { date: '2027-01-01', nextPayday: '2027-01-15' };
 
 export const state = newState({
   usualPaycheck: 140_000,

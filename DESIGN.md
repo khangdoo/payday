@@ -24,12 +24,12 @@ typography:
     letterSpacing: "-0.04em"
   result:
     fontFamily: "Archivo, sans-serif"
-    fontSize: "2.25rem"
+    fontSize: "min(2.25rem, 13vw)"
     fontWeight: 700
     lineHeight: 1.15
   instruction:
     fontFamily: "Archivo, sans-serif"
-    fontSize: "1.625rem"
+    fontSize: "min(1.625rem, 13vw)"
     fontWeight: 700
     lineHeight: 1.15
   body:
@@ -91,11 +91,13 @@ Light or dark follows the phone's setting. There is no switch in the app.
 - **Instruction** (700, 1.625rem): the words around the amount.
 - **Body** (400 to 700, 1rem) and **Note** (400, 0.875rem): piece names, reasons and due dates.
 
-All text except the answer grows with the phone's text size. The answer stops at 31% of the screen width so it never runs off the edge.
+All text except the answer grows with the phone's text size. The answer stops at 31% of the screen width, and longer amounts get smaller digits, so it stays on one line. Headings stop at 13% so long words never split.
 
 ## Layout
 
-One column, up to 30rem wide, with 16px margins. The bills come first, then the answer, which fills the rest of the screen with its buttons at the bottom, near the thumb. If text is large, the page grows and scrolls.
+One column, up to 30rem wide, with 16px margins. The bills come first, then the answer, which fills the rest of the screen with its buttons at the bottom, near the thumb. If text is large, the page grows and scrolls. On screens 760px tall or less, spacing tightens so every button stays in view on phones 375px wide and up. More than four pieces fold the bills into one piece that opens.
+
+Entering a paycheck shows one whole piece of paper with nothing torn off.
 
 ## Elevation & Depth
 
@@ -111,15 +113,17 @@ Flat, with no shadows. The gap at the tear is what separates the answer from the
 
 ## Components
 
-- **Piece:** name and due date on the left, amount on the right, at least 48px tall. Tap it to see the math right below it.
+- **Piece:** name and due date on the left, amount on the right, at least 48px tall. Tap it to see the math right below it. Each one opens and closes on its own.
+- **Dotted underline:** marks every amount that opens its math, using the same dots as the perforations. Never put it on a number that does nothing.
 - **Answer piece:** the amount, where it goes, one sentence on why, then the buttons.
 - **Primary button:** dark ink on yellow, 56px tall, one per screen.
 - **Quiet buttons:** text only, 48px tall, 8px apart.
-- **Amount field:** the answer becomes editable in place. Errors appear as text below it.
+- **Amount field:** the answer becomes editable in place. Errors appear as text below it and clear as soon as the person types.
 - **Undo:** always shown after done or skip.
 
 ## Motion
 
+- Only a new piece tears: after entering a paycheck, moving money or skipping. Undo, Cancel and Change amount never replay it.
 - The answer starts attached and comes away by 10px (260ms, `cubic-bezier(0.23, 1, 0.32, 1)`).
 - Math opens in 200ms. Buttons press in 140ms.
 - With reduced motion on, finished results show at once.
@@ -133,6 +137,8 @@ The full slip animation is designed in step 4.
 - **Do** say the person moves the money: "Use your bank app. Payday can't move money."
 - **Do** say what happened in plain words: "Nothing moved this time."
 - **Do** keep every part of the paycheck visible, so the pieces add up to the total.
+- **Do** show the full size of a bill when only part of it is held: "held toward $1,310."
+- **Do** ignore taps for half a second after a new step appears, so a double tap can't answer it.
 
 ### Don't:
 
