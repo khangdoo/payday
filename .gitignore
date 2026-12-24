@@ -1,0 +1,4 @@
+# Real pay and bills never go in this project. These are the app's export files.
+payday-export*.json
+*.private.*
+node_modules/

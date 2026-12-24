@@ -1,0 +1,9 @@
+{
+  "name": "payday",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "try": "node try-it.js"
+  }
+}
