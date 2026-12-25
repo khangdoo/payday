@@ -1,5 +1,5 @@
 // One screen: what you're working on, how close it is, and about when you'll get there.
-import { progress, formatMoney, targetFor, averageLeft } from './money.js';
+import { progress, formatMoney, targetFor, averageLeft, foodPerPayday } from './money.js';
 import { big, button, label, math, toggle, topLine, safe } from './parts.js';
 import { fullDate, plural } from './words.js';
 
@@ -9,7 +9,7 @@ export function progressScreen(app) {
   const { state } = app.data;
   const now = progress(state);
   const average = averageLeft(state);
-  const averageMath = `Your usual ${formatMoney(state.usualPaycheck)} check, minus ${formatMoney(state.foodAndGas)} for food and gas and about ${about(state.usualPaycheck - state.foodAndGas - average)} for bills. Bills are averaged over a year.`;
+  const averageMath = `Your usual ${formatMoney(state.usualPaycheck)} check, minus ${about(foodPerPayday(state))} for food and gas and about ${about(state.usualPaycheck - foodPerPayday(state) - average)} for bills. Bills are averaged over a year.`;
 
   const when = () => {
     if (average <= 0) return 'There’s no finish date yet. Your usual check goes to bills and food, so there’s nothing left over to add.';

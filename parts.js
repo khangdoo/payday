@@ -29,8 +29,13 @@ const plain = (cents) => (cents === null || cents === undefined ? '' : String(ce
 export const moneyField = (label, cents, name = 'amount') => `<span class="field"><span aria-hidden="true">$</span><input name="${name}"
   inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="${label}, in dollars" aria-describedby="note" value="${plain(cents)}"></span>`;
 
+// A row of choices where one is always picked.
+export const segments = (name, legend, options, value) => `<fieldset class="segments"><legend>${legend}</legend>${options.map(([key, words]) => `<label><input type="radio" name="${name}" value="${key}" ${key === value ? 'checked' : ''}><span>${words}</span></label>`).join('')}</fieldset>`;
+export const FOOD_PER = [['week', 'Week'], ['payday', 'Payday'], ['month', 'Month']];
+
 // One labeled line in a form. Types: money, text, date, percent, day, choice, check.
 export function line({ name, label, type = 'text', value, options, min, max, hint }) {
+  if (type === 'segments') return segments(name, label, options, value);
   if (type === 'check') return `<label class="line check"><input type="checkbox" name="${name}" ${value ? 'checked' : ''}><span>${label}</span></label>`;
   const id = `field-${name}`;
   const about = `aria-describedby="${id}-error${hint ? ` ${id}-hint` : ''}"`;

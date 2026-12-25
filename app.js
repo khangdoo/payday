@@ -6,7 +6,7 @@ import { load, save, erase } from './store.js';
 import { comingPayday } from './money.js';
 import { createFlow } from './payday-flow.js';
 import { paydayScreen } from './payday-screen.js';
-import { homeScreen, daysScreen } from './home-screen.js';
+import { homeScreen, daysScreen, foodScreen } from './home-screen.js';
 import { progressScreen } from './progress-screen.js';
 import { surpriseScreen } from './surprise-screen.js';
 import { setupScreen } from './setup-screen.js';
@@ -14,7 +14,7 @@ import { planScreen, editScreen, dataScreen, brokenScreen } from './plan-screen.
 
 const root = document.querySelector('main');
 const screens = {
-  home: homeScreen, days: daysScreen, payday: paydayScreen, progress: progressScreen, surprise: surpriseScreen,
+  home: homeScreen, days: daysScreen, food: foodScreen, payday: paydayScreen, progress: progressScreen, surprise: surpriseScreen,
   setup: setupScreen, plan: planScreen, edit: editScreen, data: dataScreen, broken: brokenScreen,
 };
 
@@ -57,6 +57,7 @@ export const app = {
     const { again } = app.data;
     if (again) {
       if (again.until > app.today) app.flow.setNextPayday(again.until);
+      app.flow.setFood(again.food);
       app.flow.enterPaycheck(String(again.paycheck / 100));
       app.change({ again: null, flow: app.flow.snapshot() }, null);
     }
@@ -164,6 +165,7 @@ function complain(note, input, words) {
 // Fixing a mistake clears its message right away.
 root.addEventListener('input', ({ target }) => {
   target.removeAttribute('aria-invalid');
+  screen.typed?.(target);
   const wrong = document.getElementById(`${target.id}-error`);
   if (wrong) wrong.textContent = '';
   if (target.form) clearNote(target.form);

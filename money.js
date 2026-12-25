@@ -9,7 +9,8 @@
 //
 // The person's data ("state") looks like this:
 //   {
-//     usualPaycheck, foodAndGas,        cents, both per payday
+//     usualPaycheck,                    cents, per payday
+//     foodAndGas, foodPer?,             cents, per 'week', 'month' or (if left out) 'payday'
 //     schedule,                         { everyDays: 14 } or { monthDays: [15, 31] }
 //     nextPayday,                       date, or null before the first payday
 //     billsCoveredThrough,              date, or null before the first payday
@@ -148,10 +149,65 @@ export function billsDue(bills, after, through) {
 
 const total = (items) => items.reduce((sum, item) => sum + item.amount, 0);
 
+// ---------- Food and gas ----------
+
+// What food and gas costs from one date to another. By the week or month it
+// follows the real number of days, so a check that lasts longer sets aside more.
+// Part weeks and months round up to a whole dollar, so it's never a little short.
+export function foodFor({ foodAndGas, foodPer = 'payday' }, from, to) {
+  const days = daysBetween(from, to);
+  if (foodPer === 'payday') return days > 0 ? foodAndGas : 0;
+  if (days <= 0) return 0;
+  if (foodPer === 'week' && days % 7 === 0) return (foodAndGas * days) / 7;
+  let share = days / 7;
+  if (foodPer === 'month') {
+    share = 0;
+    for (let i = 0; i < days; i++) share += 1 / Number(dayInMonth(monthIndexOf(addDays(from, i)), 31).slice(8));
+  }
+  // The tiny subtraction keeps decimal dust from adding a dollar to a whole month.
+  return Math.ceil((foodAndGas * share) / 100 - 1e-6) * 100;
+}
+
+// What this check needs for food. Days an earlier check already covers aren't
+// counted twice.
+export function plannedFood(state, { date, nextPayday }) {
+  const covered = state.billsCoveredThrough;
+  if (covered >= nextPayday) return 0;
+  const from = state.foodPer && state.foodPer !== 'payday' && covered > date ? covered : date;
+  return foodFor(state, from, nextPayday);
+}
+
+// The average over a year, for estimates.
+export function foodPerPayday({ foodAndGas, foodPer, schedule }) {
+  if (foodPer === 'week') return Math.round((foodAndGas * 365) / 7 / paydaysPerYear(schedule));
+  if (foodPer === 'month') return Math.round((foodAndGas * 12) / paydaysPerYear(schedule));
+  return foodAndGas;
+}
+
+// Between paydays: sets what's left for food and gas from today on. More comes out
+// of what was left in checking, then savings. Less stays in checking.
+// Returns null when there isn't enough.
+export function changeFoodLeft(state, period, today, amount) {
+  checkCents(amount, 'amount');
+  const more = amount - foodLeft(period, today);
+  if (more > mostFoodLeft(state, period, today) - foodLeft(period, today)) return null;
+  const fromSavings = Math.max(0, more - Math.max(0, period.kept));
+  const bills = period.bills.filter((bill) => bill.due >= today);
+  const kept = period.kept - more + fromSavings;
+  return {
+    fromSavings,
+    state: { ...state, savings: state.savings - fromSavings },
+    period: { ...period, date: today, foodAndGas: amount, bills, kept, opening: total(bills) + amount + period.hold + kept - period.short },
+  };
+}
+
+export const mostFoodLeft = (state, period, today) => foodLeft(period, today) + Math.max(0, period.kept) + state.savings;
+
 // ---------- Payday ----------
 
 // The main question: what do I do with this paycheck?
-export function planPayday(state, { paycheck, date, nextPayday }) {
+// `food` is only passed in when this check's food and gas isn't the usual amount.
+export function planPayday(state, { paycheck, date, nextPayday, food }) {
   checkState(state);
   checkCents(paycheck, 'paycheck');
   if (daysBetween(date, nextPayday) <= 0) {
@@ -161,8 +217,8 @@ export function planPayday(state, { paycheck, date, nextPayday }) {
   // Start where the last payday stopped, so no bill is counted twice or missed.
   // The first payday has no "last time", so it includes bills due today.
   const coveredThrough = state.billsCoveredThrough ?? addDays(date, -1);
-  // A second check inside a stretch that's already covered: food is covered too.
-  const foodAndGas = coveredThrough >= nextPayday ? 0 : state.foodAndGas;
+  const foodAndGas = food ?? plannedFood(state, { date, nextPayday });
+  checkCents(foodAndGas, 'food');
   const bills = billsDue(state.bills, coveredThrough, nextPayday);
 
   const available = paycheck + state.held;
@@ -215,7 +271,7 @@ function lookAhead(state, date, nextPayday) {
     // If the next payday was moved earlier, some of these bills are already covered.
     const covered = state.billsCoveredThrough > start ? state.billsCoveredThrough : start;
     const bills = billsDue(state.bills, covered, end);
-    const leftOver = state.usualPaycheck - state.foodAndGas - total(bills);
+    const leftOver = state.usualPaycheck - foodFor(state, start, end) - total(bills);
     running += leftOver;
     lowest = Math.min(lowest, running);
     periods.push({ start, end, bills, leftOver });
@@ -291,7 +347,9 @@ export function targetFor(state, priority) {
 }
 
 export function monthlyExpenses(state) {
-  const food = Math.ceil((state.foodAndGas * paydaysPerYear(state.schedule)) / 12);
+  const food = state.foodPer === 'month' ? state.foodAndGas
+    : state.foodPer === 'week' ? Math.ceil((state.foodAndGas * 365) / 84)
+    : Math.ceil((state.foodAndGas * paydaysPerYear(state.schedule)) / 12);
   return food + total(state.bills.filter((bill) => !bill.date));
 }
 
@@ -461,7 +519,7 @@ export function averageLeft(state, from = state.billsCoveredThrough) {
     ? total(state.bills.filter((b) => b.date > from && b.date <= addDays(from, 365)))
     : 0;
   const billsPerPayday = Math.ceil((monthly * 12 + oneTime) / paydaysPerYear(state.schedule));
-  return state.usualPaycheck - state.foodAndGas - billsPerPayday;
+  return state.usualPaycheck - foodPerPayday(state) - billsPerPayday;
 }
 
 function paydaysToReach(amount, perPayday) {
@@ -532,6 +590,7 @@ export function checkState(state) {
   for (const key of ['usualPaycheck', 'foodAndGas', 'held', 'savings', 'invested']) {
     checkCents(state[key], key);
   }
+  if (![undefined, 'payday', 'week', 'month'].includes(state.foodPer)) throw new RangeError('Food and gas is not valid.');
   const { everyDays, monthDays } = state.schedule;
   const isDay = (day) => Number.isInteger(day) && day >= 1 && day <= 31;
   if (!(Number.isInteger(everyDays) && everyDays > 0) && !(monthDays?.length && monthDays.every(isDay))) {

@@ -1,7 +1,7 @@
 // My plan: everything the app knows, and the forms that change it. Also the
 // person's data: save a copy, bring one back, or delete it all.
 import { parseMoney, formatMoney, defaultPriorities, targetFor, addDays, comingPayday, billsDue } from './money.js';
-import { button, label, line, topLine, safe } from './parts.js';
+import { button, label, line, topLine, safe, FOOD_PER } from './parts.js';
 import { undoButton } from './home-screen.js';
 import { exportText, read } from './store.js';
 import { monthDay, ordinal, plural } from './words.js';
@@ -26,7 +26,7 @@ export function planScreen(app) {
     html: `${topLine(`<b>My plan</b>`, `<span class="pair">${undoButton(app)}${button('home', 'Close')}</span>`)}
       <h1 class="sr" tabindex="-1">My plan</h1>
       ${group('Pay', row('pay', { name: 'Usual paycheck', note: often(state.schedule), amount: formatMoney(state.usualPaycheck) })
-        + row('food', { name: 'Food and gas', note: 'each payday', amount: formatMoney(state.foodAndGas) }))}
+        + row('food', { name: 'Food and gas', note: `each ${state.foodPer ?? 'payday'}`, amount: formatMoney(state.foodAndGas) }))}
       ${group('Bills', waiting(state).map((bill) => row(`bill:${bill.id}`, { name: bill.name, note: bill.rest ? 'from last time' : bill.date ? `once, ${monthDay(bill.date)}` : `the ${ordinal(bill.dueDay)}`, amount: formatMoney(bill.amount) })).join('') + add('bill:new', 'Add a bill'))}
       ${group('Savings and debts', row('savings', { name: 'Savings', amount: formatMoney(state.savings) })
         + state.debts.filter((debt) => debt.balance > 0).map((debt) => row(`debt:${debt.id}`, { name: debt.name, note: `${debt.rate}% interest`, amount: formatMoney(debt.balance) })).join('') + add('debt:new', 'Add a debt'))}
@@ -87,8 +87,12 @@ const forms = {
 
   food: ({ state }) => ({
     title: 'Food and gas',
-    fields: [{ name: 'food', label: 'Needed each payday', type: 'money', value: state.foodAndGas, hint: 'Include anything you buy every week, like diapers or bus fare.' }],
-    save: (values, errors) => ({ ...state, foodAndGas: money(values, 'food', errors) }),
+    note: 'This is your usual amount. It starts with your next check.',
+    fields: [
+      { name: 'food', label: 'Amount', type: 'money', value: state.foodAndGas, hint: 'Include anything you buy often, like diapers or bus fare.' },
+      { name: 'per', label: 'For each', type: 'segments', value: state.foodPer ?? 'payday', options: FOOD_PER },
+    ],
+    save: (values, errors) => ({ ...state, foodAndGas: money(values, 'food', errors), foodPer: values.per }),
   }),
 
   savings: ({ state }) => ({

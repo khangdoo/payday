@@ -1,9 +1,9 @@
 // First run: paycheck, next payday, biggest bills, and then an answer. Everything
 // else can wait. Food and gas comes with the answer, because without it the app
 // would tell people to put away money they need.
-import { newState, parseMoney, formatMoney, addDays, comingPayday, planPayday } from './money.js';
+import { newState, parseMoney, formatMoney, addDays, comingPayday, planPayday, foodFor } from './money.js';
 import { saveSetup, loadSetup, eraseSetup } from './store.js';
-import { button, label, line, moneyField, topLine, safe } from './parts.js';
+import { button, label, line, moneyField, topLine, safe, segments, FOOD_PER } from './parts.js';
 import { monthDay, weekdayDate, list, ordinal } from './words.js';
 
 // The bills most people have, so nobody has to type their names.
@@ -21,8 +21,8 @@ const OFTEN = [['week', 'Every week'], ['2weeks', 'Every 2 weeks'], ['twice', 'T
 // The days of a month to tap. Each button is described by `look`.
 const dayGrid = (words, look) => `<fieldset class="pick"><legend>${words}</legend>${Array.from({ length: 31 }, (_, i) => `<button ${look(i + 1)} aria-label="The ${ordinal(i + 1)}">${i + 1}</button>`).join('')}</fieldset>`;
 
-const stateFor = (app, food = 0) => newState({
-  usualPaycheck: draft.paycheck, foodAndGas: food, schedule: draft.schedule, bills: draft.bills,
+const stateFor = (app, food = 0, per = 'payday') => newState({
+  usualPaycheck: draft.paycheck, foodAndGas: food, foodPer: per, schedule: draft.schedule, bills: draft.bills,
 });
 
 export function setupScreen(app) {
@@ -106,17 +106,18 @@ export function setupScreen(app) {
         html: `${topLine('Payday', button('back', 'Back'))}<form class="paper entry" data-submit="food" novalidate>
           <h1 tabindex="-1"><span class="words">${spare < 0 ? 'Bills are' : 'You have'}</span><span class="big" style="--digits:${formatMoney(left).length}">${formatMoney(left)}</span><span class="words">${spare < 0 ? 'more than this check' : 'after bills'}</span></h1>
           ${split ? `<p class="note">${split}</p>` : ''}
-          <p class="ask">${spare < 0 ? 'About how much' : 'How much of it'} do you need for food and gas until ${until}?</p>
+          <p class="ask">About how much do you spend on food and gas?</p>
           ${moneyField('Food and gas')}
-          <p class="note" id="note" aria-live="polite">A guess is fine. You can change it later.</p>
+          ${segments('per', 'For each', FOOD_PER, 'week')}
+          <p class="note" id="note" aria-live="polite">A guess is fine. You can change it any time.</p>
           <div class="actions"><button class="primary">See what to do</button></div></form>`,
       };
     },
   };
 
-  const finish = (food) => {
+  const finish = (food, per) => {
     const { paycheck, nextPayday } = draft;
-    app.start({ version: 1, state: stateFor(app, food), period: null, flow: null, undo: null });
+    app.start({ version: 1, state: stateFor(app, food, per), period: null, flow: null, undo: null });
     const flow = app.payday();
     flow.setNextPayday(nextPayday);
     flow.enterPaycheck(String(paycheck / 100));
@@ -153,6 +154,15 @@ export function setupScreen(app) {
     step: `setup-${draft.step}`,
     ...steps[draft.step](),
     back: goBack,
+    // Shows what the amount comes to for this check, as it's typed.
+    typed: ({ form }) => {
+      if (draft.step !== 'food') return;
+      const [cents, per] = [parseMoney(form.elements.amount.value), form.elements.per.value];
+      const note = form.querySelector('.note[id]');
+      note.textContent = cents && per !== 'payday' ? `That’s ${formatMoney(foodFor({ foodAndGas: cents, foodPer: per }, today, draft.nextPayday))} until ${monthDay(draft.nextPayday)}.` : 'A guess is fine. You can change it any time.';
+      delete note.dataset.hint;
+      note.removeAttribute('data-error');
+    },
     submit: {
       paycheck: ({ amount }) => {
         const cents = parseMoney(amount);
@@ -166,10 +176,10 @@ export function setupScreen(app) {
         show('bills');
       },
       bill: keepBill,
-      food: ({ amount }) => {
+      food: ({ amount, per }) => {
         const cents = parseMoney(amount);
         if (cents === null) return 'Enter a dollar amount, like 200.';
-        finish(cents);
+        finish(cents, per);
       },
     },
     do: {

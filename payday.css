@@ -202,7 +202,9 @@ h2 { margin: 24px 0 4px; font-size: 1rem; font-weight: 700; }
 .stub .piece:first-child::before { content: ""; position: absolute; inset: 1px 0 auto; height: 4px; background: radial-gradient(circle at 5px 2px, var(--ground) 1.6px, transparent 2px) 0 0 / 10px 4px repeat-x; pointer-events: none; }
 .outline { min-height: 52px; padding: 8px 18px; border: 2px solid var(--ink); border-radius: 14px; text-align: center; font-weight: 700; transition: transform 140ms var(--ease-out); }
 .outline:active { transform: scale(0.97); }
-.tell { margin-top: 12px; }
+.tell { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 8px; }
+.tell .why { flex-basis: 100%; }
+.tell .quiet { flex: none; }
 .tell .quiet, .owed .quiet { padding-left: 0; text-align: left; text-decoration: underline; text-underline-offset: 0.2em; }
 .inline { min-height: 44px; margin: -11px 0; font-weight: 700; color: var(--ink); text-decoration: underline dotted 2px; text-underline-offset: 0.25em; }
 .nav { justify-content: space-between; gap: 0; }
@@ -281,6 +283,18 @@ main > .nav { margin-top: auto; padding-top: 16px; }
 .day .fine { color: var(--soft); }
 .notice { margin-bottom: 8px; padding: 12px 18px; border-radius: 6px; background: var(--ink); color: var(--paper); font-weight: 600; }
 .covers { margin-top: 12px; padding: 0; }
+
+/* ---------- One of a few ---------- */
+
+.segments { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 20px 0 0; padding: 0; border: 0; }
+.segments legend { padding: 0 0 6px; font-weight: 600; }
+.segments label { flex: 1 1 auto; position: relative; }
+.segments input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.segments span { display: grid; place-items: center; min-height: 48px; padding: 6px 12px; border: 2px solid var(--ink); border-radius: 14px; font-weight: 600; }
+.segments :checked + span { background: var(--ink); color: var(--paper); }
+.segments :focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+.segments + .note { margin-top: 12px; }
+@media (forced-colors: active) { .segments :checked + span { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
 
 /* ---------- Setup: tap a bill, tap a day ---------- */
 

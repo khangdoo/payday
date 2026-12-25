@@ -5,6 +5,7 @@ import {
   newState, defaultPriorities, parseMoney, formatMoney, addDays, daysBetween, paydayAfter,
   billsDue, planPayday, changeAmount, finishPayday, coverSurprise, averageLeft, progress,
   monthlyExpenses, comingPayday, startPeriod, carryOver, foodLeft, dayByDay,
+  foodFor, plannedFood, foodPerPayday, changeFoodLeft, mostFoodLeft,
 } from './money.js';
 
 const $ = (dollars) => Math.round(dollars * 100);
@@ -446,5 +447,75 @@ describe('between paydays', () => {
     assert.equal(comingPayday(at('2027-01-15', { everyDays: 14 }), '2027-01-15'), '2027-01-29');
     assert.equal(comingPayday(at('2027-01-15', { everyDays: 14 }), '2027-03-01'), '2027-03-12');
     assert.equal(comingPayday(at(null, { monthDays: [31] }), '2027-02-01'), '2027-02-28');
+  });
+});
+
+describe('food and gas by the week or month', () => {
+  const base = newState({ usualPaycheck: 100_000, schedule: { everyDays: 14 } });
+  const weekly = { ...base, foodAndGas: 10_000, foodPer: 'week' };
+  const monthly = { ...base, foodAndGas: 60_000, foodPer: 'month' };
+
+  test('it follows how long the check has to last', () => {
+    assert.equal(foodFor(weekly, '2027-01-01', '2027-01-15'), 20_000);
+    assert.equal(foodFor(weekly, '2027-01-01', '2027-01-29'), 40_000);
+    assert.equal(foodFor(weekly, '2027-01-01', '2027-01-11'), 14_300); // 10 days, rounded up
+    assert.equal(foodFor(monthly, '2027-01-01', '2027-02-01'), 60_000);
+    assert.equal(foodFor(monthly, '2027-02-01', '2027-03-01'), 60_000);
+    assert.equal(foodFor(monthly, '2027-01-01', '2027-01-15'), 27_100); // 14 of 31 days
+    assert.equal(foodFor({ foodAndGas: 26_000 }, '2027-01-01', '2027-01-29'), 26_000);
+  });
+
+  test('days an earlier check covers are not counted twice', () => {
+    const state = { ...weekly, billsCoveredThrough: '2027-01-15' };
+    assert.equal(plannedFood(state, { date: '2027-01-08', nextPayday: '2027-01-22' }), 10_000);
+    assert.equal(plannedFood(state, { date: '2027-01-08', nextPayday: '2027-01-15' }), 0);
+  });
+
+  test('one payday can be different, and later ones keep the usual amount', () => {
+    const plan = planPayday(weekly, { paycheck: 100_000, date: '2027-01-01', nextPayday: '2027-01-15', food: 5_000 });
+    assert.equal(plan.foodAndGas, 5_000);
+    assert.equal(plan.afterBills, 95_000);
+    assert.equal(plan.laterPeriods[0].leftOver, 80_000);
+  });
+
+  test('averages match the same food entered per payday', () => {
+    assert.equal(foodPerPayday(weekly), 20_000);
+    assert.equal(averageLeft(weekly), averageLeft({ ...base, foodAndGas: 20_000 }));
+    assert.equal(monthlyExpenses(monthly), 60_000);
+  });
+
+  test('a made-up period is refused', () => {
+    assert.throws(() => planPayday({ ...weekly, foodPer: 'year' }, { paycheck: 1, date: '2027-01-01', nextPayday: '2027-01-15' }));
+  });
+});
+
+describe('changing food and gas between paydays', () => {
+  const state = newState({ usualPaycheck: 100_000, schedule: { everyDays: 14 }, savings: 5_000 });
+  const period = { date: '2027-01-01', nextPayday: '2027-01-15', opening: 60_000, foodAndGas: 28_000, bills: [{ name: 'Old', amount: 2_000, due: '2027-01-03' }, { name: 'Phone', amount: 20_000, due: '2027-01-12' }], hold: 7_000, kept: 3_000, short: 0 };
+  const today = '2027-01-08'; // $140 left
+  const parts = (p) => p.foodAndGas + p.bills.reduce((sum, b) => sum + b.amount, 0) + p.hold + p.kept;
+
+  test('more comes from checking first, then savings', () => {
+    const next = changeFoodLeft(state, period, today, 20_000);
+    assert.equal(next.fromSavings, 3_000);
+    assert.equal(next.state.savings, 2_000);
+    assert.equal(next.period.kept, 0);
+    assert.equal(foodLeft(next.period, today), 20_000);
+    assert.equal(next.period.opening, parts(next.period));
+    // Checking holds what it did before, plus what came from savings.
+    assert.equal(next.period.opening, 14_000 + 20_000 + 7_000 + 3_000 + 3_000);
+  });
+
+  test('less stays in checking', () => {
+    const next = changeFoodLeft(state, period, today, 10_000);
+    assert.equal(next.fromSavings, 0);
+    assert.equal(next.period.kept, 7_000);
+    assert.equal(next.period.opening, 44_000);
+  });
+
+  test('it never promises money that is not there', () => {
+    assert.equal(mostFoodLeft(state, period, today), 22_000);
+    assert.equal(changeFoodLeft(state, period, today, 22_001), null);
+    assert.equal(changeFoodLeft(state, period, today, 22_000).state.savings, 0);
   });
 });

@@ -5,7 +5,7 @@
 //        enter -> finished (nothing left to move)
 //        enter -> short -> finished (not enough for bills)
 import {
-  planPayday, changeAmount, mostYouCanMove, finishPayday, carryOver, startPeriod, targetFor, defaultPriorities, formatMoney, parseMoney,
+  planPayday, changeAmount, mostYouCanMove, finishPayday, carryOver, startPeriod, plannedFood, targetFor, defaultPriorities, formatMoney, parseMoney,
 } from './money.js';
 import { longDate, monthDay, shortDate, list, sentences } from './words.js';
 
@@ -104,12 +104,20 @@ export function createFlow(state, today, saved) {
     };
   }
 
+  // Where this check's food and gas amount comes from.
+  function foodMath() {
+    const until = monthDay(now.plan.nextPayday);
+    if (now.plan.foodAndGas !== plannedFood(state, now.plan)) return `What you chose for this payday, until ${until}.`;
+    if (state.foodPer === 'week' || state.foodPer === 'month') return `${formatMoney(state.foodAndGas)} a ${state.foodPer}, worked out for the days until ${until}.`;
+    return 'What you set aside for food and gas each payday.';
+  }
+
   function pieces() {
     const { plan } = now;
     const later = laterBills();
     const rows = [];
     if (plan.heldBefore) rows.push({ key: 'before', name: 'Held from last payday', sign: '+', amount: plan.heldBefore, math: 'Money an earlier check kept in checking for bills due now.' });
-    if (plan.foodAndGas) rows.push({ key: 'food', name: 'Food and gas', amount: plan.foodAndGas, math: 'What you set aside for food and gas each payday.' });
+    if (plan.foodAndGas) rows.push({ key: 'food', name: 'Food and gas', amount: plan.foodAndGas, math: foodMath() });
 
     const extra = [];
     if (plan.hold) {
@@ -290,7 +298,7 @@ export function createFlow(state, today, saved) {
     const { step, plan, paycheck } = now;
     const usual = state.usualPaycheck;
     if (step === 'enter') {
-      return { step, paycheck, usual: usual ? formatMoney(usual) : '', usualText: String(usual / 100), today: today.date, until: today.nextPayday };
+      return { step, paycheck, usual: usual ? formatMoney(usual) : '', usualText: String(usual / 100), today: today.date, until: today.nextPayday, food: today.food ?? plannedFood(state, today) };
     }
     const move = current();
     return {
@@ -320,6 +328,9 @@ export function createFlow(state, today, saved) {
     useSavings,
     keepSavings,
     setNextPayday: (date) => { today = { ...today, nextPayday: date }; },
+    // Food and gas for this payday only. The usual amount goes back to following the plan.
+    setFood: (cents) => { today = { ...today, food: cents === plannedFood(state, today) ? undefined : cents ?? undefined }; },
+    usualFood: () => plannedFood(state, today),
     snapshot: () => ({ now, history, today }),
     // The person's data once the payday is finished, and the pay period it starts.
     result: () => carryOver(

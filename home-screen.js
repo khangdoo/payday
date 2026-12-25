@@ -1,8 +1,8 @@
 // The number and the two weeks. They are one sheet of paper with one big number:
 // tapping the number turns "what's left to spend" into "what's in checking", and
 // a line under it follows that money to the next payday.
-import { formatMoney, foodLeft, dayByDay, daysBetween } from './money.js';
-import { big, button, label, topLine, safe } from './parts.js';
+import { formatMoney, foodLeft, dayByDay, daysBetween, changeFoodLeft, mostFoodLeft, parseMoney } from './money.js';
+import { big, button, label, moneyField, topLine, safe } from './parts.js';
 import { longDate, monthDay, weekdayDate, shortDate, list, sentences } from './words.js';
 
 // These balances are estimates, so cents would only make them look exact.
@@ -61,6 +61,7 @@ export function homeScreen(app, { note } = {}) {
   if (folded.length) rows.push({ i: folded[0].i, name: `${folded.length} more bills`, note: `by ${shortDate(folded.at(-1).date)}`, amount: folded.reduce((sum, bill) => sum + bill.amount, 0) });
 
   // One suggestion at a time, and only when it would change the advice.
+  const change = button('go', period.foodAndGas ? 'Change amount' : 'Add food and gas', 'quiet', 'data-to="food"');
   const tell = owed.length ? ''
     : lower ? `<p class="why">This check was lower than your usual ${formatMoney(state.usualPaycheck)}.</p>${button('useLower', `Plan with ${formatMoney(lower)} from now on`)}`
     : app.data.seenPlan ? '' : button('go', 'Add savings and debts', 'quiet', 'data-to="plan"');
@@ -72,7 +73,7 @@ export function homeScreen(app, { note } = {}) {
       ${why ? `<p class="why">${why}</p>` : ''}
       ${extra ? `<p class="rest">${extra}</p>` : ''}
       ${owed.map((bill) => `<div class="owed"><p class="rest">${safe(bill.name)} still needs ${formatMoney(bill.amount)}. It comes first next payday.</p>${button('paidRest', 'I paid it', 'quiet', `data-id="${safe(bill.id)}"`)}</div>`).join('')}
-      ${tell ? `<div class="tell">${tell}</div>` : ''}
+      <div class="tell">${change}${tell}</div>
       ${daysLeft(days, app.today)}
       <div class="bottom actions"><button type="button" class="outline" data-do="paid">I got paid</button>${nav()}</div>
     </section>
@@ -112,6 +113,39 @@ function countTo(el, amount) {
     if (t < 1) frame = requestAnimationFrame(step);
   });
   return () => { cancelAnimationFrame(frame); el.textContent = about(amount); };
+}
+
+// ---------- Changing what's left for food and gas ----------
+
+export function foodScreen(app) {
+  const { state, period } = app.data;
+  const left = foodLeft(period, app.today);
+  const most = mostFoodLeft(state, period, app.today);
+  const kept = Math.max(0, period.kept);
+  const from = [kept && `${formatMoney(kept)} you left in checking`, state.savings && `${formatMoney(state.savings)} in savings`].filter(Boolean);
+  return {
+    html: `${topLine('Food and gas', button('home', 'Cancel'))}
+      <form class="paper entry" data-submit="food" novalidate>
+        <h1 tabindex="-1">How much do you need until ${monthDay(period.nextPayday)}?</h1>
+        <div data-first>${moneyField('Food and gas', Math.round(left / 100) * 100)}</div>
+        <p class="note" id="note" aria-live="polite">${from.length ? `More can come from the ${list(from)}. ` : ''}If you need less, the rest stays in checking.</p>
+        <div class="actions"><button class="primary">Save</button>
+          <div class="others">${button('go', 'Change my usual amount', 'quiet', 'data-to="edit" data-item="food"')}</div></div>
+      </form>`,
+    submit: {
+      food: ({ amount }) => {
+        const cents = parseMoney(amount);
+        if (cents === null) return 'Enter a dollar amount, like 120.';
+        if (cents === Math.round(left / 100) * 100) return void app.home();
+        const next = changeFoodLeft(state, period, app.today, cents);
+        if (!next) return `The most you have for this is ${formatMoney(most)}.`;
+        app.change({ state: next.state, period: next.period }, 'Undo change');
+        app.flow = null;
+        app.home({ note: next.fromSavings ? `Now move ${formatMoney(next.fromSavings)} from savings to checking in your bank app.` : 'Food and gas is changed.' });
+      },
+    },
+    do: {},
+  };
 }
 
 // ---------- The two weeks ----------

@@ -7,7 +7,7 @@
 //   flow    a payday that isn't finished yet, so leaving for a bank app is safe
 //   playedOn  the last day the slip animation played
 //   seenPlan  whether My plan has been opened
-//   again   { paycheck, until }, a payday to work out again after a plan change
+//   again   { paycheck, until, food }, a payday to work out again after a plan change
 //   lower   a check smaller than usual, so home can offer to plan with it
 //   undo    { label, date, data }, the way everything was one change ago
 import { checkState, dayByDay } from './money.js';

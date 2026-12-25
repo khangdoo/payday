@@ -1,7 +1,7 @@
 // One payday, step by step. The paycheck is a piece of paper. Bills drop off it,
 // and the last piece is the instruction. slip.js does the moving, and
 // payday-flow.js decides every step and most of the words.
-import { formatMoney, addDays } from './money.js';
+import { formatMoney, addDays, parseMoney, foodLeft } from './money.js';
 import { safe, math, toggle, button, label, moneyField, line, topLine } from './parts.js';
 import { startSlip, dropAway } from './slip.js';
 import { nav, undoButton } from './home-screen.js';
@@ -57,6 +57,13 @@ const early = (app) => app.data.period?.nextPayday > app.today;
 
 // ---------- Screens ----------
 
+// A check that comes early lands on top of food money that's already set aside.
+function alreadySet(v, app) {
+  const { period } = app.data;
+  const left = period && period.nextPayday > v.today ? foodLeft(period, v.today) : 0;
+  return left ? `On top of the ${formatMoney(Math.round(left / 100) * 100)} you already have for it.` : 'Change it if this time is different.';
+}
+
 const screens = {
   enter: (v, app) => `${topLine('Payday', early(app) ? button('home', 'Close') : undoButton(app))}
     <form class="paper entry" data-submit="enterPaycheck" novalidate>
@@ -64,6 +71,7 @@ const screens = {
       <div data-first>${moneyField('Paycheck', v.paycheck)}</div>
       <p class="note" id="note" aria-live="polite">Enter what landed in your account.</p>
       ${line({ name: 'until', label: 'It needs to last until', type: 'date', value: v.until, min: addDays(v.today, 1), max: addDays(v.today, 92) })}
+      ${line({ name: 'food', label: 'Food and gas until then', type: 'money', value: v.food, hint: alreadySet(v, app) })}
       <div class="actions">
         <button class="primary">See what to do</button>
         ${v.usual ? `<div class="others">${button('useUsual', `Use my usual, ${v.usual}`)}</div>` : ''}
@@ -134,7 +142,7 @@ export function paydayScreen(app) {
   const keep = () => app.change({ flow: flow.view().step === 'enter' ? null : flow.snapshot() }, null);
   const next = (options) => { keep(); app.draw(options); };
   // Changing the plan can change the answer, so it's worked out again after.
-  const again = (go) => { const { now, today } = flow.snapshot(); app.flow = null; app.change({ flow: null, again: { paycheck: now.paycheck, until: today.nextPayday } }, null); go(); };
+  const again = (go) => { const { now, today } = flow.snapshot(); app.flow = null; app.change({ flow: null, again: { paycheck: now.paycheck, until: today.nextPayday, food: today.food } }, null); go(); };
   const step = (action, options) => () => { flow[action](); next(options); };
 
   function after({ focus }) {
@@ -152,17 +160,27 @@ export function paydayScreen(app) {
     step: v.step,
     html: (screens[v.step] ?? screens.message)(v, app),
     after,
-    changed: (input) => { if (input.name === 'until' && input.value > app.today) flow.setNextPayday(input.value); },
+    changed: (input) => {
+      if (input.name !== 'until' || !(input.value > app.today)) return;
+      // A new date can need a different amount, unless the person typed their own.
+      const food = app.root.querySelector('[name=food]');
+      const untouched = parseMoney(food.value) === flow.usualFood();
+      flow.setNextPayday(input.value);
+      if (untouched) food.value = flow.usualFood() / 100;
+    },
     submit: {
-      enterPaycheck: ({ amount, until }) => {
+      enterPaycheck: ({ amount, until, food }) => {
         if (!(until > app.today)) return { until: 'Pick a date after today.' };
+        const cents = parseMoney(food);
+        if (cents === null) return { food: 'Enter a dollar amount, like 200.' };
         flow.setNextPayday(until);
+        flow.setFood(cents);
         return flow.enterPaycheck(amount) ?? next();
       },
       enterAmount: ({ amount }) => flow.enterAmount(amount) ?? next(),
     },
     do: {
-      useUsual: () => { flow.enterPaycheck(v.usualText); next(); },
+      useUsual: () => { const form = app.root.querySelector('form'); form.elements.amount.value = v.usualText; form.requestSubmit(); },
       moved: () => {
         const old = app.root.querySelector('.last');
         flow.moved();
