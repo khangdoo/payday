@@ -30,7 +30,7 @@ People are tired and busy. If it takes effort, they won't do it, so the app does
 
 ## Product Purpose
 
-Every payday, Payday answers one question: "What do I do with my next dollar?" It gives one instruction with one sentence on why. A payday takes under 2 minutes, and the first answer takes under 60 seconds.
+Every payday, Next Dollar answers one question: "What do I do with my next dollar?" It gives one instruction with one sentence on why. A payday takes under 2 minutes, and the first answer takes under 60 seconds.
 
 ## Positioning
 
@@ -38,7 +38,7 @@ One instruction for this paycheck, after looking about a month ahead for bills l
 
 ## Capabilities and Constraints
 
-- Payday never moves money itself. The person does that at their bank, then marks it done.
+- Next Dollar never moves money itself. The person does that at their bank, then marks it done.
 - Done, change the amount, or skip. One Done covers every move on the answer. Undo is always offered.
 - Every number can be tapped to see the math.
 - Three views of the same money: the slip (payday), the two weeks (explanation), the number (everyday).
@@ -48,7 +48,7 @@ One instruction for this paycheck, after looking about a month ahead for bills l
 
 ## Brand Commitments
 
-- Name: Payday.
+- Name: Next Dollar (the owner picked it on 2026-12-24; it was Payday before). File names, the web address and the storage key still say payday, because changing the key would lose people's saved data.
 - Voice: calm, plain and kind. No guilt.
 - Its own look: it doesn't copy another finance app or use a template style.
 

@@ -1,7 +1,7 @@
 {
-  "name": "Payday",
-  "short_name": "Payday",
-  "description": "What to do with your next dollar, every payday.",
+  "name": "Next Dollar",
+  "short_name": "Next Dollar",
+  "description": "One clear thing to do with your money, every payday.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

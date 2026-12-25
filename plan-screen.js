@@ -39,7 +39,7 @@ export function planScreen(app) {
         return row('priorities', { name: p.name, amount: p.kind === 'debt' ? `${state.highInterestRate}% and up` : target === null ? 'No limit' : formatMoney(Math.round(target / 100) * 100) });
       }).join(''))}
       <div class="others">${button('remind', 'Remind me on payday')}${button('go', 'Save, bring back or delete my data', 'quiet', 'data-to="data"')}</div>
-      <p class="fine">Payday is for learning, not financial advice. Everything stays on this device.</p>`,
+      <p class="fine">Next Dollar is for learning, not financial advice. Everything stays on this device.</p>`,
     do: { remind: (pressed) => remind(app, pressed) },
   };
 }
@@ -278,7 +278,7 @@ export function dataScreen(app, { confirm, incoming, message } = {}) {
   if (confirm === 'delete') {
     return {
       html: `${topLine('My data', close)}<section class="day" aria-label="Delete everything"><h1 tabindex="-1">Delete everything?</h1>
-        <p class="why">Your bills, savings, debts and paydays will be gone from this device. This is the one thing Payday can’t undo.</p>
+        <p class="why">Your bills, savings, debts and paydays will be gone from this device. This is the one thing Next Dollar can’t undo.</p>
         <div class="bottom actions">${button('data', 'Keep my data', 'primary')}<div class="others">${button('erase', 'Delete everything')}</div></div></section>`,
       do: { plan: () => app.go('plan'), data: () => app.go('data'), erase: () => { app.erase(); app.home(); } },
     };
@@ -286,7 +286,7 @@ export function dataScreen(app, { confirm, incoming, message } = {}) {
 
   return {
     html: `${topLine('My data', close)}<section class="day" aria-label="My data"><h1 tabindex="-1">${has ? 'Your data stays here' : 'Bring back your copy'}</h1>
-      <p class="why">${has ? 'It’s saved on this device and nowhere else. If you lose the device or clear the browser, it’s gone, so keep a copy somewhere safe.' : 'Choose the file you saved. Its name starts with payday-export.'}</p>
+      <p class="why">${has ? 'It’s saved on this device and nowhere else. If you lose the device or clear the browser, it’s gone, so keep a copy somewhere safe.' : 'Choose the file you saved. Its name starts with next-dollar-export.'}</p>
       <p class="rest" role="status" tabindex="-1">${message ? safe(message) : ''}</p>
       <div class="bottom actions">${has ? `${button('export', 'Save a copy', 'primary')}<div class="others">${button('choose', 'Bring back a copy')}${button('delete', 'Delete everything')}</div>` : button('choose', 'Choose the file', 'primary')}
         <input type="file" accept=".json,application/json" hidden></div></section>`,
@@ -296,7 +296,7 @@ export function dataScreen(app, { confirm, incoming, message } = {}) {
       delete: () => app.go('data', { confirm: 'delete' }),
       choose: () => app.root.querySelector('input[type=file]').click(),
       export: async () => {
-        const file = new File([exportText(app.data)], `payday-export-${app.today}.json`, { type: 'application/json' });
+        const file = new File([exportText(app.data)], `next-dollar-export-${app.today}.json`, { type: 'application/json' });
         try {
           const saved = await saveFile(file);
           if (saved) app.go('data', { message: 'Your copy is saved. It isn’t locked, so keep it private.' });
@@ -312,7 +312,7 @@ export function dataScreen(app, { confirm, incoming, message } = {}) {
         if (file.size > 2_000_000) throw new Error();
         app.go('data', { confirm: 'replace', incoming: read(await file.text()) });
       } catch {
-        app.go('data', { message: 'That file didn’t work. Choose one that starts with payday-export.' });
+        app.go('data', { message: 'That file didn’t work. Choose one you saved from this app.' });
       }
     },
   };
@@ -335,12 +335,12 @@ async function saveFile(file) {
 // Saved data that can't be read. It's never thrown away without asking.
 export function brokenScreen(app) {
   return {
-    html: `${topLine('Payday')}<section class="day" aria-label="Problem"><h1 tabindex="-1">Your saved data can’t be opened</h1>
+    html: `${topLine('Next Dollar')}<section class="day" aria-label="Problem"><h1 tabindex="-1">Your saved data can’t be opened</h1>
       <p class="why">Something changed it. If you kept a copy, you can bring it back. Starting over deletes what’s here.</p>
       <div class="bottom actions">${button('go', 'Bring back a copy', 'primary', 'data-to="data"')}
         <div class="others">${button('keep', 'Save the damaged file')}${button('over', 'Start over')}</div></div></section>`,
     do: {
-      keep: () => saveFile(new File([app.broken], 'payday-export-damaged.json', { type: 'application/json' })).catch(() => {}),
+      keep: () => saveFile(new File([app.broken], 'next-dollar-export-damaged.json', { type: 'application/json' })).catch(() => {}),
       over: () => { app.erase(); app.home(); },
     },
   };

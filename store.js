@@ -50,7 +50,7 @@ export const eraseSetup = () => localStorage.removeItem(SETUP);
 // so a damaged file can never give wrong money advice.
 export function read(text) {
   const data = JSON.parse(text);
-  if (data?.version !== VERSION) throw new Error('This isn’t a Payday file.');
+  if (data?.version !== VERSION) throw new Error('This isn’t a Next Dollar file.');
   checkState(data.state);
   if (data.period) dayByDay(data.period);
   if (data.period && !dayByDay(data.period).every((day) => Number.isSafeInteger(day.balance))) throw new Error('The amounts are damaged.');

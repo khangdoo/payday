@@ -100,7 +100,7 @@ const screens = {
       ${v.move.fill ? `<div class="bar" aria-hidden="true" style="--share:${v.move.fill.now * 100}%"><span>${v.move.fill.was > 0.02 ? `<i style="left:${(v.move.fill.was / v.move.fill.now) * 100}%"></i>` : ''}</span></div>` : ''}
       ${v.move.rest ? `<p class="rest">${safe(v.move.rest)}</p>` : ''}
       <div class="bottom">
-        <p class="bank">Use your bank app. Payday can’t move money.</p>
+        <p class="bank">You move the money in your bank app.</p>
         <div class="actions">
           ${button('doneAll', 'Done', 'primary')}
           <div class="others">${button('change', 'Change amount')}${button('skip', 'Skip')}${v.move.more ? button('moved', 'Only did this one') : ''}${v.canUndo ? button('undo', 'Undo') : ''}</div>

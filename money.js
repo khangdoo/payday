@@ -1,4 +1,4 @@
-// Payday's money math. No screens, no storage, no clock: you pass in the facts,
+// Next Dollar's money math. No screens, no storage, no clock: you pass in the facts,
 // you get back an answer and the numbers behind it.
 //
 // Three rules hold everywhere in this file:

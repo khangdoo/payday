@@ -17,10 +17,10 @@ export function reminderFile(state, today) {
   // No time zone, so it's 9 in the morning wherever the phone is.
   const events = times.flatMap(({ start, rule }, i) => [
     'BEGIN:VEVENT', `UID:payday-reminder-${i + 1}`, `DTSTAMP:${stamp(today)}T000000Z`,
-    `DTSTART:${stamp(start)}T090000`, 'DURATION:PT5M', `RRULE:${rule}`, 'SUMMARY:Payday: open the app',
-    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Payday: open the app', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT',
+    `DTSTART:${stamp(start)}T090000`, 'DURATION:PT5M', `RRULE:${rule}`, 'SUMMARY:Payday: open Next Dollar',
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Payday: open Next Dollar', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT',
   ]);
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Payday//EN', ...events, 'END:VCALENDAR', ''].join('\r\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Next Dollar//EN', ...events, 'END:VCALENDAR', ''].join('\r\n');
 }
 
 // iPhones show "Add to Calendar" when the file opens. Others save it first.

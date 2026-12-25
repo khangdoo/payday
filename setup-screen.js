@@ -42,23 +42,23 @@ export function setupScreen(app) {
 
   const steps = {
     paycheck: () => ({
-      html: `${topLine('Payday')}<form class="paper entry" data-submit="paycheck" novalidate>
+      html: `${topLine('Next Dollar')}<form class="paper entry" data-submit="paycheck" novalidate>
         <h1 tabindex="-1">How much is this paycheck?</h1>
         <div data-first>${moneyField('Paycheck', draft.paycheck)}</div>
         <p class="note" id="note" aria-live="polite">A few quick questions, then you’ll know what to do with it.</p>
         <div class="actions"><button class="primary">Next</button></div></form>
-        <p class="fine">Payday is for learning, not financial advice. What you type stays on this device.</p>
+        <p class="fine">Next Dollar is for learning, not financial advice. What you type stays on this device.</p>
         <div class="others">${button('go', 'I have a saved file', 'quiet', 'data-to="data"')}</div>`,
     }),
     often: () => ({
-      html: `${topLine('Payday', button('back', 'Back'))}<section class="paper entry" aria-label="Your pay">
+      html: `${topLine('Next Dollar', button('back', 'Back'))}<section class="paper entry" aria-label="Your pay">
         <h1 tabindex="-1">How often do you get paid?</h1>
         <p class="note">If it changes, pick the closest one. You can set the date each payday.</p>
         <div class="choices">${OFTEN.map(([key, words]) => button('often', words, 'choice', `data-often="${key}"`)).join('')}</div></section>`,
     }),
     payday: () => {
       const { often, days = [] } = draft;
-      const page = (title, inside, form = '') => `${topLine('Payday', button('back', 'Back'))}<${form ? 'form' : 'section'} class="paper entry" ${form || 'aria-label="Your pay"'}>
+      const page = (title, inside, form = '') => `${topLine('Next Dollar', button('back', 'Back'))}<${form ? 'form' : 'section'} class="paper entry" ${form || 'aria-label="Your pay"'}>
         <h1 tabindex="-1">${title}</h1>${inside}</${form ? 'form' : 'section'}>`;
       if (often === 'month') {
         return { html: page('Which day do you get paid?', dayGrid('Tap 31 for the last day of the month', (day) => `type="button" data-do="payDay" data-day="${day}"`)) };
@@ -75,7 +75,7 @@ export function setupScreen(app) {
     bills: () => {
       const left = COMMON.filter((name) => !draft.bills.some((bill) => bill.name === name));
       return {
-        html: `${topLine('Payday', button('back', 'Back'))}<section class="paper entry" aria-label="Your bills">
+        html: `${topLine('Next Dollar', button('back', 'Back'))}<section class="paper entry" aria-label="Your bills">
         <h1 tabindex="-1">${draft.bills.length ? 'Any other big bills?' : 'Which bills do you pay?'}</h1>
         ${draft.bills.length ? `<ul class="added">${draft.bills.map((bill, i) => `<li class="piece"><button type="button" data-do="edit" data-i="${i}">${label({ name: bill.name, note: `due the ${ordinal(bill.dueDay)}`, amount: formatMoney(bill.amount) })}<span class="take">Change</span></button></li>`).join('')}</ul>` : '<p class="note">Tap a big one to start. You can add small ones later.</p>'}
         <div class="choices names">${left.map((name) => button('add', name, 'choice', `data-name="${name}"`)).join('')}${button('add', 'Something else', 'choice', 'data-name=""')}</div>
@@ -90,7 +90,7 @@ export function setupScreen(app) {
     },
     // One guess covers everything else, so nobody has to list bills.
     other: () => ({
-      html: `${topLine('Payday', button('back', 'Back'))}<form class="paper entry" data-submit="other" novalidate>
+      html: `${topLine('Next Dollar', button('back', 'Back'))}<form class="paper entry" data-submit="other" novalidate>
         <h1 tabindex="-1">About how much are all your other bills each month?</h1>
         <div data-first>${moneyField('Other bills each month', draft.other)}</div>
         <p class="note" id="note" aria-live="polite">${OTHER_HINT}</p>
@@ -101,7 +101,7 @@ export function setupScreen(app) {
       const bill = draft.bills[draft.at];
       const name = bill?.name ?? draft.name;
       return {
-        html: `${topLine('Payday', button('back', 'Back'))}<form class="paper entry" data-submit="bill" novalidate>
+        html: `${topLine('Next Dollar', button('back', 'Back'))}<form class="paper entry" data-submit="bill" novalidate>
         <h1 tabindex="-1">${draft.step === 'rent' ? 'How much is your rent or mortgage?' : name ? `How much is ${COMMON.includes(name) ? 'your ' : ''}${safe(COMMON.includes(name) ? name.toLowerCase() : name)}?` : 'What’s the bill?'}</h1>
         ${name ? '' : `<div data-first>${line({ name: 'name', label: 'Name' })}</div>`}
         <div ${name ? 'data-first' : ''}>${moneyField('Amount each month', bill?.amount)}</div>
@@ -121,7 +121,7 @@ export function setupScreen(app) {
       const until = monthDay(draft.nextPayday);
       const split = later.length ? `${now.length ? `${list(now)} ${now.length === 1 ? 'comes' : 'come'} out of this check. ` : ''}${list(later)} ${later.length === 1 ? 'is' : 'are'} due after ${until}, so a later check covers ${later.length === 1 ? 'it' : 'them'}.` : '';
       return {
-        html: `${topLine('Payday', button('back', 'Back'))}<form class="paper entry" data-submit="food" novalidate>
+        html: `${topLine('Next Dollar', button('back', 'Back'))}<form class="paper entry" data-submit="food" novalidate>
           <h1 tabindex="-1"><span class="words">${spare < 0 ? 'Bills are' : 'You have'}${draft.other ? ' about' : ''}</span><span class="big" style="--digits:${formatMoney(left).length}">${formatMoney(left)}</span><span class="words">${spare < 0 ? 'more than this check' : 'after bills'}</span></h1>
           ${split ? `<p class="note">${split}</p>` : ''}
           <p class="ask">About how much do you spend on food and gas?</p>

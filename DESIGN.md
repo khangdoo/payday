@@ -1,5 +1,5 @@
 ---
-name: Payday
+name: Next Dollar
 description: The paycheck is a slip of paper, and the last piece is the answer.
 colors:
   ground: "#b0cde0"
@@ -56,7 +56,7 @@ components:
     height: "56px"
 ---
 
-# Design System: Payday
+# Design System: Next Dollar
 
 ## Overview
 
@@ -154,7 +154,7 @@ The owner likes Copilot Money and Robinhood (2026-12-24). Taken from Robinhood: 
 
 ### Do:
 
-- **Do** say the person moves the money: "Use your bank app. Payday can't move money."
+- **Do** say the person moves the money: "You move the money in your bank app."
 - **Do** say what happened in plain words: "Nothing moved this time."
 - **Do** keep every part of the paycheck visible, so the pieces add up to the total.
 - **Do** show the full size of a bill when only part of it is held: "held toward $1,310."

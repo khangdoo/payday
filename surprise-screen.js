@@ -43,7 +43,7 @@ export function surpriseScreen(app, { bill, draft, plan: from } = {}) {
     html: `${topLine('Surprise bill')}<section class="last" aria-label="What to do next">${heading}
       <p class="why">${why}</p>
       ${gap ? `<p class="rest">${fromSavings ? left : `It goes first on your next payday. Until then, you could ask about paying part of it now.`}</p>` : ''}
-      <div class="bottom">${fromSavings ? '<p class="bank">Use your bank app. Payday can’t move money.</p>' : ''}
+      <div class="bottom">${fromSavings ? '<p class="bank">You move the money in your bank app.</p>' : ''}
       <div class="actions">${button('cover', fromSavings ? 'I moved it' : 'Okay', 'primary')}<div class="others">${button('back', 'Go back')}</div></div></div></section>`,
     do: {
       back,
