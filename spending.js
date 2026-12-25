@@ -10,7 +10,7 @@ export const CATEGORIES = {
 
 // Checked in order, so the more exact ones come first.
 const KNOWN = [
-  ['moved', /\b(TRANSFER TO (SAV|CHK|CHECKING)|TO SAVINGS|SAVINGS TRANSFER|ONLINE TRANSFER|INTERNAL TRANSFER|ACORNS|ROBINHOOD|VANGUARD|FIDELITY INV|SCHWAB)/],
+  ['moved', /\b(PAID TO MY CARD|TRANSFER TO (SAV|CHK|CHECKING)|TO SAVINGS|SAVINGS TRANSFER|ONLINE TRANSFER|INTERNAL TRANSFER|ACORNS|ROBINHOOD|VANGUARD|FIDELITY INV|SCHWAB)/],
   ['fees', /\b(OVERDRAFT|MAINTENANCE FEE|SERVICE (FEE|CHARGE)|MONTHLY FEE|NSF|ATM FEE|NON-?SUFFICIENT|LATE FEE|FOREIGN TRANSACTION)/],
   ['cash', /\b(ATM|CASH WITHDRAWAL|ZELLE|VENMO|CASH APP|CASHAPP|APPLE CASH|WESTERN UNION|MONEYGRAM)\b/],
   ['eating', /\b(UBER ?\*? ?EATS|DOORDASH|GRUBHUB|POSTMATES|MCDONALD|BURGER KING|WENDY'?S|TACO BELL|CHIPOTLE|STARBUCKS|DUNKIN|SUBWAY|CHICK-?FIL|POPEYES|KFC|DOMINO'?S|PIZZA|PANDA EXPRESS|SONIC DRIVE|ARBY|IN-N-OUT|FIVE GUYS|JACK IN THE BOX|IHOP|DENNY|WAFFLE HOUSE|PANERA|RESTAURANT|CAFE|COFFEE|GRILL|DINER|BAKERY|TAQUERIA|SUSHI|PHO|BBQ|DELI|TST\*)/],
@@ -143,7 +143,8 @@ export function merchant(raw) {
 export const categoryOf = (raw, rules = {}) => rules[merchant(raw)] ?? KNOWN.find(([, pattern]) => pattern.test(raw.toUpperCase()))?.[0] ?? 'other';
 
 const KEEP_DAYS = 400;
-const keyOf = (row) => `${row.date}|${row.cents}|${row.name}`;
+const keyOf = (row) => row.bank ?? `${row.date}|${row.cents}|${row.name}`;
+const source = (row) => (row.bank ? 'bank' : row.pdf ? 'pdf' : 'file');
 
 // Adds a newer file to what's here. Files often overlap, so a purchase in both counts once,
 // but two equal purchases on one day in the same file are two.
@@ -155,11 +156,11 @@ export function addRows(old, fresh) {
     if (left) have.set(keyOf(row), left - 1);
     return !left;
   });
-  // A PDF words a purchase differently than a CSV does, and may date it a few days
-  // apart, so between the two only the amount and the rough date can match.
+  // A PDF or a connected bank words a purchase differently than a CSV does, and may date it a few days
+  // apart, so between them only the amount and the rough date can match.
   const spare = old.filter((row) => { const left = have.get(keyOf(row)); if (left) have.set(keyOf(row), left - 1); return left; });
   for (const row of missing) {
-    const same = spare.findIndex((each) => Boolean(each.pdf) !== Boolean(row.pdf) && each.cents === row.cents && Math.abs(daysBetween(each.date, row.date)) <= 3);
+    const same = spare.findIndex((each) => source(each) !== source(row) && each.cents === row.cents && Math.abs(daysBetween(each.date, row.date)) <= 3);
     if (same >= 0) spare.splice(same, 1); else extra.push(row);
   }
   const rows = [...old, ...extra].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));

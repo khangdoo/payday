@@ -15,6 +15,7 @@
 //   profile { name }, only for saying hello; asked means home won't ask for it
 //   spending { rows, rules, no }, what came from bank files (see spending.js)
 //   worth   { things, past, known }, net worth beyond the plan (see worth.js)
+//   banks   [{ id, name, cursor, accounts, on }], connected banks (see bank-link.js)
 //   undo    { label, date, data }, the way everything was one change ago
 import { checkState, dayByDay } from './money.js';
 import { CATEGORIES } from './spending.js';
@@ -58,7 +59,7 @@ export function read(text) {
   checkState(data.state);
   if (data.period) dayByDay(data.period);
   if (data.period && !dayByDay(data.period).every((day) => Number.isSafeInteger(day.balance))) throw new Error('The amounts are damaged.');
-  return { version: VERSION, state: data.state, period: data.period ?? null, flow: data.flow ?? null, playedOn: data.playedOn ?? null, seenPlan: Boolean(data.seenPlan), reminded: Boolean(data.reminded), gain: readGain(data.gain), came: cents(data.came?.moved) && isDay(data.came.since) ? { since: data.came.since, moved: data.came.moved } : null, asked: Boolean(data.asked), again: data.again ?? null, lower: data.lower ?? null, profile: typeof data.profile?.name === 'string' && data.profile.name.trim() ? { name: data.profile.name.slice(0, 40) } : null, spending: readSpending(data.spending), worth: readWorth(data.worth), undo: data.undo ?? null };
+  return { version: VERSION, state: data.state, period: data.period ?? null, flow: data.flow ?? null, playedOn: data.playedOn ?? null, seenPlan: Boolean(data.seenPlan), reminded: Boolean(data.reminded), gain: readGain(data.gain), came: cents(data.came?.moved) && isDay(data.came.since) ? { since: data.came.since, moved: data.came.moved } : null, asked: Boolean(data.asked), again: data.again ?? null, lower: data.lower ?? null, profile: typeof data.profile?.name === 'string' && data.profile.name.trim() ? { name: data.profile.name.slice(0, 40) } : null, spending: readSpending(data.spending), worth: readWorth(data.worth), banks: readBanks(data.banks), undo: data.undo ?? null };
 }
 
 // These only fill in words on home, so a damaged one is left out, not refused.
@@ -85,5 +86,11 @@ function readWorth(worth) {
   return ok ? { things: worth.things, past: worth.past, known: worth.known } : null;
 }
 
-// The file someone keeps. It leaves out undo and unfinished paydays.
+function readBanks(banks) {
+  const ok = Array.isArray(banks) && banks.every((bank) => typeof bank?.id === 'string' && typeof bank.name === 'string' && isDay(bank.on) && (bank.cursor === null || typeof bank.cursor === 'string')
+    && Array.isArray(bank.accounts) && bank.accounts.every((account) => typeof account?.name === 'string' && (account.cents === null || Number.isSafeInteger(account.cents))));
+  return ok ? banks : [];
+}
+
+// The file someone keeps. Bank connections aren't in it. It leaves out undo and unfinished paydays.
 export const exportText = ({ state, period, gain, came, profile, spending, worth }) => JSON.stringify({ version: VERSION, state, period, gain, came, profile, spending, worth }, null, 2);

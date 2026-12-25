@@ -5,6 +5,7 @@ import { button, label, safe, topLine, newId } from './parts.js';
 import { CATEGORIES, readStatement, addRows, byCategory, repeating, newBills, asBill } from './spending.js';
 import { addToPlan, planFound } from './plan-screen.js';
 import { undoButton, notSet } from './home-screen.js';
+import { canConnect } from './bank-link.js';
 import { monthDay, ordinal, plural, sentences } from './words.js';
 
 const about = (cents) => formatMoney(Math.round(cents / 100) * 100);
@@ -66,6 +67,14 @@ async function readFile(file, today) {
   return readPdf(new Uint8Array(await file.arrayBuffer()), today);
 }
 
+// Banks only show where a bank server is running with its keys in place.
+const offerBanks = (app) => ({ focus } = {}) => {
+  app.focus(focus);
+  const spot = app.root.querySelector('[data-banks]');
+  canConnect().then((yes) => { spot.hidden = !yes; });
+  return () => {};
+};
+
 function empty(app, { message }) {
   return {
     html: `${topLine('Spending', button('home', 'Close'))}<section class="day" aria-label="Spending">
@@ -73,8 +82,9 @@ function empty(app, { message }) {
       <p class="why">Choose files from your bank. This sorts your spending and sets up the bills that repeat, with their amounts and days.</p>
       ${message ? `<p class="rest" role="alert">${safe(message)}</p>` : ''}
       <ol class="steps"><li>Open your bank’s website and pick your checking account.</li><li>Look for Download, Export or Statements.</li><li>Save the last 3 months, as a CSV file or PDF statements.</li></ol>
-      <div class="actions">${button('choose', 'Choose files', 'primary')}</div>${picker}
+      <div class="actions">${button('choose', 'Choose files', 'primary')}<div class="others" data-banks hidden>${button('go', 'Connect a bank', 'quiet', 'data-to="banks"')}</div></div>${picker}
       <p class="fine">Your files are read on this device and never sent anywhere. You don’t need to share your bank password.</p></section>`,
+    after: offerBanks(app),
     do: { choose: choose(app) },
     changed: (input) => bringIn(app, input),
   };
@@ -124,7 +134,8 @@ function results(app, { message, set }) {
       </section>
       ${free >= 500 ? `<section class="day" aria-label="Room to save"><h2 class="first">Room to save</h2><p class="why">A quarter less on ${CATEGORIES[trim.key].toLowerCase()} would free up about ${formatMoney(free)} a month. That’s ${formatMoney(free * 12)} in a year.</p></section>` : ''}
       </div>
-      <div class="others nav">${button('choose', 'Add newer files')}${button('forget', 'Delete my spending')}</div>${picker}`,
+      <div class="others nav">${button('choose', 'Add newer files')}<span data-banks hidden>${button('go', 'Banks', 'quiet', 'data-to="banks"')}</span>${button('forget', 'Delete my spending')}</div>${picker}`,
+    after: offerBanks(app),
     do: {
       ...notSet(app).do({ to: 'spending' }),
       choose: choose(app),

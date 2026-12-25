@@ -9,3 +9,8 @@ next-dollar-export*.json
 *.qfx
 *.qbo
 *.pdf
+# Plaid keys and connections. Never in Git.
+.env
+.env.*
+!.env.example
+.bank-connections.json*

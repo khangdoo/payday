@@ -11,6 +11,8 @@ import { progressScreen } from './progress-screen.js';
 import { surpriseScreen } from './surprise-screen.js';
 import { spendingScreen } from './spending-screen.js';
 import { worthScreen } from './worth-screen.js';
+import { banksScreen } from './banks-screen.js';
+import { forget } from './bank-link.js';
 import { track } from './worth.js';
 import { profileScreen, learnScreen } from './profile-screen.js';
 import { tourScreen } from './tour-screen.js';
@@ -21,7 +23,7 @@ const root = document.querySelector('main');
 const screens = {
   home: homeScreen, days: daysScreen, food: foodScreen, payday: paydayScreen, progress: progressScreen, surprise: surpriseScreen,
   tour: tourScreen, setup: setupScreen, plan: planScreen, edit: editScreen, data: dataScreen, broken: brokenScreen,
-  spending: spendingScreen, profile: profileScreen, learn: learnScreen, worth: worthScreen,
+  spending: spendingScreen, profile: profileScreen, learn: learnScreen, worth: worthScreen, banks: banksScreen,
 };
 
 const localToday = () => {
@@ -47,6 +49,8 @@ export const app = {
     const { undo: old, ...before } = app.data ?? {};
     if (!whole && (changes.state || changes.worth)) changes = { ...changes, worth: track(before, { ...before, ...changes }, app.today) };
     app.data = { version: 1, period: null, flow: null, ...app.data, ...changes, undo: undo === null ? old ?? null : null };
+    // Purchases replaced or deleted: the next bank update starts over and fills them in.
+    if (app.data.banks?.length && (whole || changes.spending === null)) app.data.banks = app.data.banks.map((bank) => ({ ...bank, cursor: null }));
     if (undo) app.data.undo = { label: undo, date: app.today, data: before };
     app.unsaved = !save(app.data);
   },
@@ -57,7 +61,7 @@ export const app = {
   },
   canUndo: () => app.data?.undo?.date === app.today && app.data.undo.label,
   start(data) { app.data = data; app.flow = null; app.unsaved = !save(data); },
-  erase() { erase(); app.data = null; app.flow = null; app.broken = undefined; },
+  erase() { forget(); erase(); app.data = null; app.flow = null; app.broken = undefined; },
 
   // The payday in progress, or a new one that hasn't been entered yet.
   payday() {

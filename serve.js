@@ -4,6 +4,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
+import { createBank } from './bank-server/bank.js';
 import { extname, join, resolve, sep } from 'node:path';
 
 const root = resolve(import.meta.dirname);
@@ -19,18 +20,30 @@ const types = {
   '.webmanifest': 'application/manifest+json',
 };
 
+// Plaid's keys live in .env, which Git and this server both leave alone. The bank part
+// is off for phones: home Wi-Fi isn't private enough for it.
+try { process.loadEnvFile(join(root, '.env')); } catch { /* no keys yet, so no banks */ }
+const bank = forPhone ? null : createBank({ clientId: process.env.PLAID_CLIENT_ID, secret: process.env.PLAID_SECRET, file: join(root, '.bank-connections.json'), port });
+
+// The only places a page may load from or talk to.
+const safety = {
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' https://cdn.plaid.com/link/v2/stable/link-initialize.js; frame-src https://cdn.plaid.com; connect-src 'self' https://sandbox.plaid.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+};
+
 const server = createServer(async (request, response) => {
+  if (bank && request.url.startsWith('/bank/')) return bank(request, response);
   try {
     let path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     if (path.endsWith('/')) path += 'index.html';
     const file = resolve(join(root, path));
     const type = types[extname(file)];
     // Only app files inside this folder. Hidden files and data exports stay private.
-    if (!file.startsWith(root + sep) || !type || path.split(/[\\/]/).some((part) => part.startsWith('.'))) {
+    if (!file.startsWith(root + sep) || !type || path.split(/[\\/]/).some((part) => part.startsWith('.') || part === 'bank-server')) {
       throw new Error('Not allowed');
     }
     const body = await readFile(file);
-    response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' }).end(body);
+    response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', ...safety }).end(body);
   } catch {
     response.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
   }
