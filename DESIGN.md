@@ -125,6 +125,7 @@ The owner asked for a more beautiful look on 2026-12-24. Before that, the paper 
 - **Goal bar:** 56px tall, on the answer and in Progress. Its length is the true share of the goal. A line of perforations marks where the goal stood before this move.
 - **Goal card on home:** the goal, its bar and one line: what this payday added, or how many steps are left until investing. It opens Progress, which has the rest. Only real dollars: no streaks, badges or confetti.
 - **The road to investing:** one short piece for each goal, in the person's order. Solid is done, outlined is now, pale is ahead. On Progress and Profile.
+- **Bank files:** CSV, OFX or PDF, several at once, all read on the device. A PDF is checked against the statement's own balances, and the app says so when they don't match.
 - **Spending:** the total, then each category with a thin bar showing its share. Neutral words only ("$12 more than the month before"), never good or bad.
 - **The walkthrough:** four pages, one idea each, told with one made-up paycheck, then a page that asks a name. Swipe or tap. Skip is always there, and My plan can play it again. Each picture plays once.
 - **Asking a name:** at the end of the walkthrough, or once on home. "Not now" is remembered.

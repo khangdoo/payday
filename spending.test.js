@@ -27,7 +27,6 @@ test('reads the format money apps use', () => {
   assert.deepEqual(out('<OFX><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20270105120000[-8:PST]<TRNAMT>-9.99<FITID>1<NAME>A&amp;B</STMTTRN><STMTTRN><DTPOSTED>20270106<TRNAMT>50.00<NAME>IN</STMTTRN></OFX>'), [['2027-01-05', 'A&B', 999]]);
 });
 test('says what to do with files it can’t read', () => {
-  assert.throws(() => readStatement('%PDF-1.7'), /PDF/);
   assert.throws(() => readStatement('PK\u0003'), /Excel/);
   for (const text of ['', 'hello', '{"version":1}', 'Date,Description,Amount\n', 'Date,Description,Amount\nx,y,z']) assert.throws(() => readStatement(text), /no spending/);
 });

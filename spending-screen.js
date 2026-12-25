@@ -8,7 +8,7 @@ import { undoButton } from './home-screen.js';
 import { monthDay, ordinal, plural, sentences } from './words.js';
 
 const about = (cents) => formatMoney(Math.round(cents / 100) * 100);
-const picker = '<input type="file" hidden aria-label="Bank file">';
+const picker = '<input type="file" hidden multiple aria-label="Bank files">';
 const choose = (app) => () => app.root.querySelector('input[type=file]').click();
 // Things people can often spend a little less on. Rent and medicine aren't here.
 const TRIM = ['eating', 'fun', 'shopping'];
@@ -22,30 +22,52 @@ export function spendingScreen(app, params = {}) {
   return results(app, params);
 }
 
+// One file or many: a bank's PDFs usually hold one month each.
 async function bringIn(app, input) {
-  const [file] = input.files ?? [];
-  if (!file) return;
+  const files = [...input.files ?? []];
+  if (!files.length) return;
   const { spending } = app.data;
-  try {
-    if (file.size > 8_000_000) throw new Error('That file is too big. Try one with 3 months in it.');
-    const { rows, added } = addRows(spending?.rows ?? [], readStatement(await file.text()));
-    const next = { rows, rules: spending?.rules ?? {}, no: spending?.no ?? [] };
-    app.change({ spending: next }, 'Undo file');
-    app.go('spending', { message: added ? `Added ${plural(added, 'purchase')}.` : 'Everything in that file was already here.' });
-  } catch (error) {
-    app.go('spending', { message: error.message });
+  const pressed = app.root.querySelector('[data-do=choose]');
+  Object.assign(pressed, { disabled: true, textContent: 'Reading…' });
+  let rows = spending?.rows ?? [], added = 0, unsure = false;
+  const wrong = [];
+  for (const file of files) {
+    try {
+      if (file.size > 15_000_000) throw new Error('That file is too big. Try one with fewer months in it.');
+      const read = await readFile(file, app.today);
+      const next = addRows(rows, read.rows);
+      rows = next.rows;
+      added += next.added;
+      unsure ||= read.sure === false;
+    } catch (error) { wrong.push(files.length > 1 ? `${file.name}: ${error.message}` : error.message); }
   }
+  // They may have left this screen while it was reading.
+  const here = pressed.isConnected;
+  if (wrong.length < files.length) app.change({ spending: { rows, rules: spending?.rules ?? {}, no: spending?.no ?? [] } }, 'Undo file');
+  const message = sentences(
+    wrong.length < files.length && (added ? `Added ${plural(added, 'purchase')}.` : `Everything in ${files.length > 1 ? 'those files' : 'that file'} was already here.`),
+    unsure && 'They don’t quite match the balances on the statement, so compare a few. A CSV file is more exact.',
+    ...wrong,
+  );
+  if (here) app.go('spending', { message });
+}
+
+async function readFile(file, today) {
+  const start = await file.slice(0, 1024).text();
+  if (!start.includes('%PDF-')) return { rows: readStatement(await file.text()), sure: null };
+  const { readPdf } = await import('./bank-pdf.js'); // only needed for a PDF
+  return readPdf(new Uint8Array(await file.arrayBuffer()), today);
 }
 
 function empty(app, { message }) {
   return {
     html: `${topLine('Spending', button('home', 'Close'))}<section class="day" aria-label="Spending">
       <h1 tabindex="-1">See where your money goes</h1>
-      <p class="why">Choose a file from your bank. This sorts your spending and finds the bills that repeat, so you don’t type them.</p>
+      <p class="why">Choose files from your bank. This sorts your spending and finds the bills that repeat, so you don’t type them.</p>
       ${message ? `<p class="rest" role="alert">${safe(message)}</p>` : ''}
-      <ol class="steps"><li>Open your bank’s website and pick your checking account.</li><li>Look for Download or Export.</li><li>Choose CSV and the last 3 months.</li></ol>
-      <div class="actions">${button('choose', 'Choose the file', 'primary')}</div>${picker}
-      <p class="fine">The file is read on this device and never sent anywhere. You don’t need to share your bank password.</p></section>`,
+      <ol class="steps"><li>Open your bank’s website and pick your checking account.</li><li>Look for Download, Export or Statements.</li><li>Save the last 3 months, as a CSV file or PDF statements.</li></ol>
+      <div class="actions">${button('choose', 'Choose files', 'primary')}</div>${picker}
+      <p class="fine">Your files are read on this device and never sent anywhere. You don’t need to share your bank password.</p></section>`,
     do: { choose: choose(app) },
     changed: (input) => bringIn(app, input),
   };
@@ -79,7 +101,7 @@ function results(app, { message }) {
       </section>
       ${free >= 500 ? `<section class="day" aria-label="Room to save"><h2 class="first">Room to save</h2><p class="why">A quarter less on ${CATEGORIES[trim.key].toLowerCase()} would free up about ${formatMoney(free)} a month. That’s ${formatMoney(free * 12)} in a year.</p></section>` : ''}
       </div>
-      <div class="others nav">${button('choose', 'Add a newer file')}${button('forget', 'Delete my spending')}</div>${picker}`,
+      <div class="others nav">${button('choose', 'Add newer files')}${button('forget', 'Delete my spending')}</div>${picker}`,
     do: {
       choose: choose(app),
       review: () => app.go('spending', { review: true }),

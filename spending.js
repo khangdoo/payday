@@ -29,7 +29,7 @@ const NICE = [[/^(AMZN|AMAZON)/, 'Amazon'], [/^(WAL-?MART|WM SUPERCENTER)/, 'Wal
 
 // ---------- Reading the file ----------
 
-const amountOf = (text) => {
+export const amountOf = (text) => {
   const plain = String(text ?? '').replace(/[$\s,"+]/g, '').replace(/[−–]/g, '-');
   const parts = /^(\(|-)?(\d*)(?:\.(\d{1,2}))?(\)|-)?$/.exec(plain);
   if (!parts || (!parts[2] && !parts[3])) return null;
@@ -37,12 +37,12 @@ const amountOf = (text) => {
   return Number.isSafeInteger(cents) ? (parts[1] || parts[4] ? -cents : cents) : null;
 };
 
-const iso = (year, month, day) => {
+export const iso = (year, month, day) => {
   const text = `${year < 100 ? 2000 + year : year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const date = new Date(`${text}T00:00Z`);
   return !Number.isNaN(+date) && date.toISOString().startsWith(text) ? text : null;
 };
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+export const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 function dateOf(text, dayFirst) {
   const plain = String(text ?? '').trim();
   let parts = /^(\d{4})[-/.]?(\d{2})[-/.]?(\d{2})(?!\d{3}$)/.exec(plain);
@@ -117,8 +117,7 @@ function fromOfx(text) {
 
 // Returns the money that went out, or throws with words that say what to do.
 export function readStatement(text) {
-  if (text.startsWith('%PDF')) throw new Error('That’s a PDF, which this can’t read. Look for a CSV download at your bank instead.');
-  if (text.startsWith('PK')) throw new Error('That’s an Excel file. Look for a CSV download at your bank instead.');
+  if (text.startsWith('PK')) throw new Error('That’s an Excel file. Look for a CSV or PDF download at your bank instead.');
   const plain = text.replace(/^\uFEFF/, '');
   const rows = (/<STMTTRN>/i.test(plain) ? fromOfx(plain) : fromCsv(plain)).filter((row) => row.name).map(({ date, name, cents }) => ({ date, name: name.replace(/\s+/g, ' ').slice(0, 120), cents }));
   if (!rows.length) throw new Error('There’s no spending in that file that this can read. Try a CSV file of your checking activity.');
@@ -132,7 +131,7 @@ export function merchant(raw) {
   let text = raw.toUpperCase().replace(/\s+/g, ' ').trim();
   const check = /^CHECK\s*#?\s*\d*$/.test(text);
   if (check) return 'Check';
-  const front = /^(PURCHASE AUTHORIZED ON|RECURRING PAYMENT AUTHORIZED ON|BILL PAYMENT|BILL PAY|ONLINE PAYMENT|DEBIT CARD|CHECK ?CARD|POINT OF SALE|POS|DEBIT|VISA|MASTERCARD|PURCHASE|RECURRING|PAYMENT TO|PAYMENT|WITHDRAWAL|ACH|PREAUTHORIZED|EXTERNAL|SQ ?\*|TST ?\*|PAYPAL ?\*|PP ?\*|SP |\d{1,2}[/-]\d{1,2}([/-]\d{2,4})?|\d{4,})[\s:*-]*/;
+  const front = /^(PURCHASE AUTHORIZED ON|(RECURRING )?CARD PURCHASE( WITH PIN)?|RECURRING PAYMENT AUTHORIZED ON|BILL PAYMENT|BILL PAY|ONLINE PAYMENT|DEBIT CARD|CHECK ?CARD|POINT OF SALE|POS|DEBIT|VISA|MASTERCARD|PURCHASE|RECURRING|PAYMENT TO|PAYMENT|WITHDRAWAL( FROM)?|ACH|PREAUTHORIZED|EXTERNAL|SQ ?\*|TST ?\*|PAYPAL ?\*|PP ?\*|SP |\d{1,2}[/-]\d{1,2}([/-]\d{2,4})?|\d{4,})[\s:*-]*/;
   while (front.test(text) && text.replace(front, '').length > 2) text = text.replace(front, '');
   const nice = NICE.find(([pattern]) => pattern.test(text));
   if (nice) return nice[1];
@@ -151,9 +150,17 @@ const keyOf = (row) => `${row.date}|${row.cents}|${row.name}`;
 export function addRows(old, fresh) {
   const count = (rows) => rows.reduce((all, row) => all.set(keyOf(row), (all.get(keyOf(row)) ?? 0) + 1), new Map());
   const have = count(old), extra = [];
-  for (const row of fresh) {
+  const missing = fresh.filter((row) => {
     const left = have.get(keyOf(row)) ?? 0;
-    if (left) have.set(keyOf(row), left - 1); else extra.push(row);
+    if (left) have.set(keyOf(row), left - 1);
+    return !left;
+  });
+  // A PDF words a purchase differently than a CSV does, and may date it a few days
+  // apart, so between the two only the amount and the rough date can match.
+  const spare = old.filter((row) => { const left = have.get(keyOf(row)); if (left) have.set(keyOf(row), left - 1); return left; });
+  for (const row of missing) {
+    const same = spare.findIndex((each) => Boolean(each.pdf) !== Boolean(row.pdf) && each.cents === row.cents && Math.abs(daysBetween(each.date, row.date)) <= 3);
+    if (same >= 0) spare.splice(same, 1); else extra.push(row);
   }
   const rows = [...old, ...extra].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   return { rows: rows.filter((row) => row.date > addDays(rows[0].date, -KEEP_DAYS)), added: extra.length };
