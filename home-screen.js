@@ -1,7 +1,7 @@
 // The number and the two weeks. They are one sheet of paper with one big number:
 // tapping the number turns "what's left to spend" into "what's in checking", and
 // a line under it follows that money to the next payday.
-import { formatMoney, foodLeft, dayByDay } from './money.js';
+import { formatMoney, foodLeft, dayByDay, daysBetween } from './money.js';
 import { big, button, label, topLine, safe } from './parts.js';
 import { longDate, monthDay, weekdayDate, shortDate, list, sentences } from './words.js';
 
@@ -41,9 +41,11 @@ export function homeScreen(app, { note } = {}) {
   const until = monthDay(period.nextPayday);
   const days = dayByDay(period);
   const now = days.find((day) => day.date === app.today) ?? days[0];
+  // Rounded down, so following it never runs out early.
+  const perDay = Math.floor(food / daysBetween(app.today, period.nextPayday) / 100) * 100;
   // With nothing set aside for food, the useful number is what checking should hold.
   const [above, amount, below, why] = period.foodAndGas
-    ? ['For food and gas', food, `until ${until}`, 'This goes down a little each day, as if you spend evenly.']
+    ? ['For food and gas', food, `until ${until}`, `${perDay ? `That’s about ${formatMoney(perDay)} a day. ` : ''}It goes down daily, as if you spend evenly.`]
     : ['In checking', now.balance, `on ${monthDay(app.today)}, if every bill is paid on time`, ''];
   const owed = state.bills.filter((bill) => bill.rest && bill.date > state.billsCoveredThrough);
   const extra = sentences(

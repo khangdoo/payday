@@ -1,6 +1,6 @@
 // Keeps the app working with no signal. It only stores the app's own files. A
 // person's data is never in here: that stays in the browser's storage.
-const CACHE = 'payday-app-3';
+const CACHE = 'payday-app-4';
 const FILES = [
   './', 'index.html', 'payday.css', 'manifest.webmanifest', 'fonts/archivo-latin.woff2',
   'app.js', 'store.js', 'money.js', 'words.js', 'parts.js', 'slip.js', 'payday-flow.js',

@@ -4,7 +4,11 @@
 import { newState, parseMoney, formatMoney, addDays, daysBetween, planPayday } from './money.js';
 import { saveSetup, loadSetup, eraseSetup } from './store.js';
 import { button, label, line, moneyField, topLine, safe } from './parts.js';
-import { monthDay, weekdayDate, list } from './words.js';
+import { monthDay, weekdayDate, list, ordinal } from './words.js';
+
+// The bills most people have, so nobody has to type their names.
+const COMMON = ['Rent', 'Car payment', 'Insurance', 'Phone', 'Internet', 'Electricity', 'Credit card', 'Loan'];
+const DEBTS = new Set(['Credit card', 'Loan']);
 
 const fresh = () => ({ step: 'paycheck', paycheck: null, nextPayday: null, bills: [] });
 let draft = loadSetup() ?? fresh();
@@ -27,7 +31,7 @@ export function setupScreen(app) {
     history.pushState({ inner: true }, '');
     app.draw(options);
   };
-  const before = { payday: 'paycheck', bills: 'payday', food: 'bills' }[draft.step];
+  const before = { payday: 'paycheck', bills: 'payday', bill: 'bills', food: 'bills' }[draft.step];
   // The phone's back button goes back one question.
   const goBack = () => { if (!before) return false; draft.step = before; saveSetup(draft); app.draw(); return true; };
   const { today } = app;
@@ -49,16 +53,31 @@ export function setupScreen(app) {
         ${line({ name: 'date', label: 'Or pick a date', type: 'date', value: draft.nextPayday, min: addDays(today, 1), max: addDays(today, 92) })}
         <div class="actions"><button class="primary">Next</button></div></form>`,
     }),
-    bills: () => ({
-      html: `${topLine('Payday', button('back', 'Back'))}<form class="paper entry" data-submit="bill" novalidate>
-        <h1 tabindex="-1">${draft.bills.length ? 'Any other big bills?' : 'What are your biggest bills?'}</h1>
-        ${draft.bills.length ? `<ul class="added">${draft.bills.map((bill, i) => `<li class="piece"><button type="button" data-do="remove" data-i="${i}" aria-label="Remove ${safe(bill.name)}, ${formatMoney(bill.amount)}">${label({ name: bill.name, note: `due ${monthDay(bill.first)}`, amount: formatMoney(bill.amount) })}<span class="take">Remove</span></button></li>`).join('')}</ul>` : '<p class="note">Rent, car, loans. You can add the small ones later.</p>'}
-        <div data-first>${line({ name: 'name', label: 'Bill' })}</div>
-        ${line({ name: 'amount', label: 'Amount', type: 'money' })}
-        ${line({ name: 'date', label: 'Next due', type: 'date', min: today, max: addDays(today, 365) })}
-        <div class="actions"><button class="primary" value="next">See what’s left</button>
-          <div class="others"><button class="quiet" value="more">Add another</button></div></div></form>`,
-    }),
+    bills: () => {
+      const left = COMMON.filter((name) => !draft.bills.some((bill) => bill.name === name));
+      return {
+        html: `${topLine('Payday', button('back', 'Back'))}<section class="paper entry" aria-label="Your bills">
+        <h1 tabindex="-1">${draft.bills.length ? 'Any other big bills?' : 'Which bills do you pay?'}</h1>
+        ${draft.bills.length ? `<ul class="added">${draft.bills.map((bill, i) => `<li class="piece"><button type="button" data-do="edit" data-i="${i}">${label({ name: bill.name, note: `due the ${ordinal(bill.dueDay)}`, amount: formatMoney(bill.amount) })}<span class="take">Change</span></button></li>`).join('')}</ul>` : '<p class="note">Tap a big one to start. You can add small ones later.</p>'}
+        <div class="choices names">${left.map((name) => button('add', name, 'choice', `data-name="${name}"`)).join('')}${button('add', 'Something else', 'choice', 'data-name=""')}</div>
+        <div class="actions">${draft.bills.length ? button('billsDone', 'That’s all of them', 'primary') : `<div class="others">${button('billsDone', 'I don’t have any')}</div>`}</div></section>`,
+      };
+    },
+    // One bill: type the amount, tap the day, and it's on the list.
+    bill: () => {
+      const bill = draft.bills[draft.at];
+      const name = bill?.name ?? draft.name;
+      return {
+        html: `${topLine('Payday', button('back', 'Back'))}<form class="paper entry" data-submit="bill" novalidate>
+        <h1 tabindex="-1">${name ? `How much is ${COMMON.includes(name) ? 'your ' : ''}${safe(COMMON.includes(name) ? name.toLowerCase() : name)}?` : 'What’s the bill?'}</h1>
+        ${name ? '' : `<div data-first>${line({ name: 'name', label: 'Name' })}</div>`}
+        <div ${name ? 'data-first' : ''}>${moneyField('Amount each month', bill?.amount)}</div>
+        <p class="note" id="note" aria-live="polite">${DEBTS.has(name) ? 'Use the smallest payment allowed each month.' : 'What you pay each month.'}</p>
+        <button class="sr" tabindex="-1" aria-hidden="true">Next</button>
+        <fieldset class="pick"><legend>${bill ? 'Day it’s due' : 'Tap the day it’s due'}</legend>${Array.from({ length: 31 }, (_, i) => `<button value="${i + 1}" aria-label="The ${ordinal(i + 1)}" ${bill?.dueDay === i + 1 ? 'aria-current="true"' : ''}>${i + 1}</button>`).join('')}</fieldset>
+        ${bill ? `<div class="actions"><button class="primary" value="${bill.dueDay}">Save</button><div class="others">${button('remove', 'Remove')}</div></div>` : ''}</form>`,
+      };
+    },
     food: () => {
       const plan = planPayday(stateFor(app), { paycheck: draft.paycheck, date: today, nextPayday: draft.nextPayday });
       const spare = draft.paycheck - plan.billsTotal;
@@ -92,16 +111,18 @@ export function setupScreen(app) {
     app.home();
   };
 
-  // Adds the bill that's typed in. Returns errors, or null.
-  function addBill({ name, amount, date }) {
-    const cents = parseMoney(amount);
-    const errors = {};
-    if (!name.trim()) errors.name = 'Give this bill a name.';
-    if (!cents) errors.amount = 'Enter a dollar amount, like 850.';
-    if (!date || date < today) errors.date = 'Pick today or a later date.';
-    if (Object.keys(errors).length) return errors;
-    draft.bills.push({ id: crypto.randomUUID(), name: name.trim(), amount: cents, dueDay: Number(date.slice(8)), first: date });
-    return null;
+  // Adds the bill, or saves a change to it. Returns what's wrong, or nothing.
+  function keepBill(values, day) {
+    const old = draft.bills[draft.at];
+    const name = (old?.name ?? (draft.name || values.name)).trim();
+    const amount = parseMoney(values.amount);
+    if (!name) return { name: 'Give this bill a name.' };
+    if (!amount) return 'Enter a dollar amount, like 850.';
+    // "Next" on a keyboard: the day is the only thing left to answer.
+    if (!day) return void app.root.querySelector('.pick button').focus();
+    const bill = { id: old?.id ?? crypto.randomUUID(), name, amount, dueDay: Number(day) };
+    if (old) draft.bills[draft.at] = bill; else draft.bills.push(bill);
+    show('bills');
   }
 
   return {
@@ -120,15 +141,7 @@ export function setupScreen(app) {
         draft.nextPayday = date;
         show('bills');
       },
-      bill: (values, which) => {
-        const empty = !values.name.trim() && !values.amount.trim() && !values.date;
-        if (!(empty && which === 'next')) {
-          const errors = addBill(values);
-          if (errors) return errors;
-        }
-        if (which === 'more') return show('bills');
-        show('food');
-      },
+      bill: keepBill,
       food: ({ amount }) => {
         const cents = parseMoney(amount);
         if (cents === null) return 'Enter a dollar amount, like 200.';
@@ -138,7 +151,10 @@ export function setupScreen(app) {
     do: {
       back: goBack,
       soon: (pressed) => { draft.nextPayday = addDays(today, Number(pressed.dataset.days)); show('bills'); },
-      remove: (pressed) => { draft.bills.splice(Number(pressed.dataset.i), 1); show('bills'); },
+      add: (pressed) => { draft.at = null; draft.name = pressed.dataset.name; show('bill'); },
+      edit: (pressed) => { draft.at = Number(pressed.dataset.i); show('bill'); },
+      remove: () => { draft.bills.splice(draft.at, 1); show('bills'); },
+      billsDone: () => show('food'),
     },
   };
 }

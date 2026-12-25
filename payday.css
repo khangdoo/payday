@@ -149,7 +149,7 @@ h1 { font-size: min(1.625rem, 13vw); font-weight: 700; line-height: 1.15; letter
 .field:focus-within { border-bottom-width: 6px; margin-bottom: 9px; }
 .entry .note { color: var(--soft); }
 .note[data-error] { color: inherit; font-weight: 700; }
-form .actions { margin-top: 20px; }
+.entry .actions { margin-top: 20px; }
 
 /* ---------- Buttons ---------- */
 
@@ -281,6 +281,18 @@ main > .nav { margin-top: auto; padding-top: 16px; }
 .day .fine { color: var(--soft); }
 .notice { margin-bottom: 8px; padding: 12px 18px; border-radius: 6px; background: var(--ink); color: var(--paper); font-weight: 600; }
 .covers { margin-top: 12px; padding: 0; }
+
+/* ---------- Setup: tap a bill, tap a day ---------- */
+
+.names { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.names .choice { min-height: 52px; padding: 8px 14px; }
+.names .choice:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.added + .names { margin-top: 20px; }
+.pick { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px 0; margin: 20px -8px 0; padding: 0; border: 0; }
+.pick legend { padding: 0 8px 6px; font-weight: 600; }
+.pick button { min-height: 44px; border-radius: 14px; text-align: center; font-weight: 600; font-size: min(1.0625rem, 5vw); transition: transform 140ms var(--ease-out); }
+.pick button:active { transform: scale(0.94); background: var(--share-fill); }
+.pick [aria-current] { background: var(--ink); color: var(--paper); }
 
 /* ---------- My plan ---------- */
 

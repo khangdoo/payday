@@ -19,7 +19,7 @@ describe('the kinds of payday', () => {
   test('one move', () => {
     const flow = start('1,400');
     assert.deepEqual(says(flow), ['ask', '$220', 'starter savings']);
-    assert.equal(flow.view().move.why, 'It’s first on your list, and this brings it to $400 of $500.');
+    assert.equal(flow.view().move.why, 'It’s your cushion for surprise bills. This brings it to $400 of $500.');
     assert.equal(flow.view().move.rest, '');
     flow.moved();
     assert.deepEqual(says(flow), ['finished', 'Starter savings is at $400']);

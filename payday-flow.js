@@ -155,7 +155,7 @@ export function createFlow(state, today, saved) {
     if (move.kind === 'starter') {
       if (data.savings > goal) return `This brings it to ${formatMoney(data.savings)}, past your ${formatMoney(goal)} goal.`;
       if (data.savings === goal) return `This reaches your ${formatMoney(goal)} goal.`;
-      return `It’s ${state.priorities[0].kind === 'starter' ? 'first' : 'next'} on your list, and this brings it to ${formatMoney(data.savings)} of ${formatMoney(goal)}.`;
+      return `It’s your cushion for surprise bills. This brings it to ${formatMoney(data.savings)} of ${formatMoney(goal)}.`;
     }
     if (move.kind === 'debt') {
       const debt = state.debts.find((d) => d.id === move.debtId);
