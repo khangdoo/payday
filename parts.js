@@ -1,5 +1,6 @@
 // The small pieces of HTML every screen shares.
-import { formatMoney } from './money.js';
+import { formatMoney, weeksCovered } from './money.js';
+import { plural, sentences } from './words.js';
 
 // People type their own names for things, so they're shown as text, never as code.
 export const safe = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -31,6 +32,25 @@ export const moneyField = (label, cents, name = 'amount') => `<span class="field
 
 // A row of choices where one is always picked.
 export const segments = (name, legend, options, value) => `<fieldset class="segments"><legend>${legend}</legend>${options.map(([key, words]) => `<label><input type="radio" name="${name}" value="${key}" ${key === value ? 'checked' : ''}><span>${words}</span></label>`).join('')}</fieldset>`;
+// What a payday did, and what it means in daily life. Only things the numbers show.
+export function gained(gain) {
+  if (!gain) return '';
+  return sentences(
+    ...gain.reached.map((name) => `${name} is full.`),
+    gain.used && `Savings covered ${formatMoney(gain.used)} of a short check. That’s what it’s for.`,
+    gain.saved && `You added ${formatMoney(gain.saved)} this payday.`,
+    ...gain.debts.map((debt) => (debt.gone ? `${debt.name} is paid off, so that’s one less payment every month.` : `You paid ${formatMoney(debt.amount)} off ${debt.name}.`)),
+    gain.invested && `You moved ${formatMoney(gain.invested)} to investing.`,
+  );
+}
+
+export function means(state) {
+  const weeks = weeksCovered(state);
+  if (weeks >= 9) return `Savings could cover about ${Math.floor((weeks * 7 * 12) / 365)} months of bills and food.`;
+  if (weeks) return `Savings could cover ${plural(weeks, 'week')} of bills and food.`;
+  return state.savings ? `You could cover a ${formatMoney(state.savings)} surprise without borrowing.` : '';
+}
+
 export const FOOD_PER = [['week', 'Week'], ['payday', 'Payday'], ['month', 'Month']];
 
 // One labeled line in a form. Types: money, text, date, percent, day, choice, check.

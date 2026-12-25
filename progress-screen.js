@@ -1,7 +1,7 @@
 // One screen: what you're working on, how close it is, and about when you'll get there.
 import { progress, formatMoney, targetFor, averageLeft, foodPerPayday } from './money.js';
-import { big, button, label, math, toggle, topLine, safe } from './parts.js';
-import { fullDate, plural } from './words.js';
+import { big, button, label, math, toggle, topLine, safe, means } from './parts.js';
+import { fullDate, monthDay, plural, sentences } from './words.js';
 
 const about = (cents) => formatMoney(Math.round(cents / 100) * 100);
 
@@ -20,6 +20,9 @@ export function progressScreen(app) {
   // The math behind the big number, and separately behind the estimate.
   const toGo = now?.target ? `${formatMoney(now.saved)} ${now.kind === 'debt' ? 'paid off' : 'in savings'}. ${about(now.target)} minus that leaves ${about(now.target - now.saved)} to go.` : now ? `${formatMoney(now.saved)} moved to investing so far.` : '';
   const averageNumber = `<button type="button" class="inline" ${toggle('average')}>${about(average)}</button>`;
+
+  const { came } = app.data;
+  const far = sentences(came && `You’ve put ${formatMoney(came.moved)} toward your goals since ${monthDay(came.since)}.`, means(state));
 
   const others = state.priorities.map((priority) => {
     const current = now?.kind === priority.kind;
@@ -40,6 +43,7 @@ export function progressScreen(app) {
   return {
     html: `${topLine('Progress', button('home', 'Close'))}
       <section class="day" aria-label="Progress">${main}
+        ${far ? `<p class="rest">${far}</p>` : ''}
         <h2>Your list, in order</h2><ul>${others}</ul>
         <div class="bottom actions">${button('go', 'Change my list', 'quiet', 'data-to="edit" data-item="priorities"')}</div>
       </section>`,

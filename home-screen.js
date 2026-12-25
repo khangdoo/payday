@@ -1,8 +1,8 @@
 // The number and the two weeks. They are one sheet of paper with one big number:
 // tapping the number turns "what's left to spend" into "what's in checking", and
 // a line under it follows that money to the next payday.
-import { formatMoney, foodLeft, dayByDay, daysBetween, changeFoodLeft, mostFoodLeft, parseMoney } from './money.js';
-import { big, button, label, moneyField, topLine, safe } from './parts.js';
+import { formatMoney, foodLeft, dayByDay, daysBetween, changeFoodLeft, mostFoodLeft, parseMoney, progress } from './money.js';
+import { big, button, label, moneyField, topLine, safe, gained, means } from './parts.js';
 import { remind } from './reminder.js';
 import { longDate, monthDay, weekdayDate, shortDate, list, sentences } from './words.js';
 
@@ -11,7 +11,7 @@ const about = (cents) => formatMoney(Math.round(cents / 100) * 100);
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 let showing = null; // home's last number, so a new one can count from it
 
-export const nav = () => `<div class="others nav">${button('go', 'Surprise bill', 'quiet', 'data-to="surprise"')}${button('go', 'Progress', 'quiet', 'data-to="progress"')}${button('go', 'My plan', 'quiet', 'data-to="plan"')}</div>`;
+export const nav = (also) => `<div class="others nav">${button('go', 'Surprise bill', 'quiet', 'data-to="surprise"')}${also ? button('go', 'Progress', 'quiet', 'data-to="progress"') : ''}${button('go', 'My plan', 'quiet', 'data-to="plan"')}</div>`;
 export const undoButton = (app) => (app.canUndo() ? button('undoChange', app.data.undo.label) : '');
 
 // ---------- The number ----------
@@ -36,7 +36,21 @@ function daysLeft(days, today) {
     ? `<i class="${look(day)}${day.bills.some((bill) => !bill.guess) && day.date >= today ? ' bill' : ''}">${Number(day.date.slice(8))}</i>` : '<i class="none"></i>')).join('')}</div>`;
 }
 
-export function homeScreen(app, { note } = {}) {
+// How far they've come, right where they already look. Tapping it opens Progress.
+// The holes in the bar mark where the goal stood before this payday.
+function goal({ state, gain }) {
+  const now = progress(state);
+  const marked = gain && now?.target && gain.now === now.saved && gain.was > 0 && gain.was < gain.now;
+  const words = [gained(gain), means(state)].filter(Boolean);
+  const amount = !now ? '' : now.target ? `${about(now.saved)}${now.kind === 'debt' ? ' paid' : ''} of ${about(now.target)}` : `${formatMoney(now.saved)} so far`;
+  return `<button type="button" class="goal" data-do="go" data-to="progress" aria-description="Opens your progress">
+    <span class="row"><span class="name">${now ? safe(now.name) : 'Every goal on your list is full'}</span><span class="amount">${amount}</span></span>
+    ${now?.target ? `<span class="bar" style="--share:${(now.saved / now.target) * 100}%">${now.saved ? `<span>${marked ? `<i style="left:${(gain.was / gain.now) * 100}%"></i>` : ''}</span>` : ''}</span>` : ''}
+    ${words.map((line, i) => `<span class="${i || !gained(gain) ? 'life' : 'won'}">${safe(line)}</span>`).join('')}
+  </button>`;
+}
+
+export function homeScreen(app, { note, grow } = {}) {
   const { period, state, lower } = app.data;
   const food = foodLeft(period, app.today);
   const until = monthDay(period.nextPayday);
@@ -46,7 +60,7 @@ export function homeScreen(app, { note } = {}) {
   const perDay = Math.floor(food / daysBetween(app.today, period.nextPayday) / 100) * 100;
   // With nothing set aside for food, the useful number is what checking should hold.
   const [above, amount, below, why] = period.foodAndGas
-    ? ['For food and gas', food, `until ${until}`, `${perDay ? `That’s about ${formatMoney(perDay)} a day. ` : ''}It goes down daily, as if you spend evenly.`]
+    ? ['For food and gas', food, `until ${until}`, perDay ? `That’s about ${formatMoney(perDay)} a day.` : '']
     : ['In checking', now.balance, `on ${monthDay(app.today)}, if every bill is paid on time`, ''];
   const owed = state.bills.filter((bill) => bill.rest && bill.date > state.billsCoveredThrough);
   const extra = sentences(
@@ -65,7 +79,8 @@ export function homeScreen(app, { note } = {}) {
   const change = button('go', period.foodAndGas ? 'Change amount' : 'Add food and gas', 'quiet', 'data-to="food"');
   const tell = owed.length ? ''
     : lower ? `<p class="why">This check was lower than your usual ${formatMoney(state.usualPaycheck)}.</p>${button('useLower', `Plan with ${formatMoney(lower)} from now on`)}`
-    : (app.data.seenPlan ? '' : button('go', 'Add savings and debts', 'quiet', 'data-to="plan"')) + (app.data.reminded ? '' : button('remind', 'Remind me on payday'));
+    : !app.data.reminded ? button('remind', 'Remind me on payday')
+    : app.data.seenPlan ? '' : button('go', 'Add savings and debts', 'quiet', 'data-to="plan"');
 
   const html = `${topLine(longDate(app.today), undoButton(app))}
     <div class="whole"><section class="day" aria-label="Today">
@@ -75,6 +90,7 @@ export function homeScreen(app, { note } = {}) {
       ${extra ? `<p class="rest">${extra}</p>` : ''}
       ${owed.map((bill) => `<div class="owed"><p class="rest">${safe(bill.name)} ${bill.name === 'Other bills' ? 'still need' : 'still needs'} ${formatMoney(bill.amount)}. It comes first next payday.</p>${button('paidRest', 'I paid it', 'quiet', `data-id="${safe(bill.id)}"`)}</div>`).join('')}
       <div class="tell">${change}${tell}</div>
+      ${goal(app.data)}
       ${daysLeft(days, app.today)}
       <div class="bottom actions"><button type="button" class="outline" data-do="paid">I got paid</button>${nav()}</div>
     </section>
@@ -85,7 +101,12 @@ export function homeScreen(app, { note } = {}) {
 
   return {
     html,
-    after: ({ focus }) => { app.focus(focus); return countTo(app.root.querySelector('.big'), amount); },
+    after: ({ focus }) => {
+      app.focus(focus);
+      const settle = countTo(app.root.querySelector('.big'), amount);
+      const growing = grow && growBar(app.root.querySelector('.goal .bar > span'), app.data.gain);
+      return () => { settle(); growing?.cancel(); };
+    },
     do: {
       days: () => app.go('days'),
       day: (pressed) => app.go('days', { day: Number(pressed.dataset.day) }),
@@ -100,6 +121,14 @@ export function homeScreen(app, { note } = {}) {
       },
     },
   };
+}
+
+// Right after Done, the bar grows from where it stood to where it is now.
+function growBar(bar, gain) {
+  if (!bar || still.matches || !(gain?.now > gain?.was)) return null;
+  const hidden = 100 - (gain.was / gain.now) * 100;
+  return bar.animate([{ clipPath: `inset(0 ${hidden}% 0 0 round 9px)` }, { clipPath: 'inset(0 0 0 0 round 9px)' }],
+    { duration: 700, delay: 250, fill: 'backwards', easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
 }
 
 // A quick count, so it's clear the number changed and which way. Never on first open.

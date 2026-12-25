@@ -122,6 +122,7 @@ The owner asked for a more beautiful look on 2026-12-24. Before that, the paper 
 - **What the app already knows** is one line with "Change" at the end, not a row of fields. The fields open only when someone asks.
 - **A guess** (other bills) always says it's a guess, and never shows as a bill day on the calendar.
 - **Goal bar:** 56px tall, on the answer and in Progress. Its length is the true share of the goal. A line of perforations marks where the goal stood before this move.
+- **Progress on home:** the goal, its bar, what this payday added, and what that means in daily life ("Savings could cover 3 weeks of bills and food"). It opens Progress. Only real dollars and things the numbers show: no streaks, badges or confetti. A payday that used savings says savings did its job.
 - **The two weeks:** the same sheet and the same number in the same place. The line drops at each bill as a row of tear dots. The words under the number always add up to it.
 - **Outline button:** an action that's available but not needed right now, like "I got paid" on home.
 - **Unpaid bills:** what a check couldn't reach stays on home and comes first next payday, until the person says it's paid.
@@ -141,8 +142,13 @@ The owner asked for a more beautiful look on 2026-12-24. Before that, the paper 
 - Opening the two weeks draws the line from the left in 260ms. The number swaps without counting, because it now means something else.
 - On home, the number counts for 280ms only when its own amount changed.
 - Holding the slip still pauses it. Only a quick tap skips.
+- Right after Done, the goal bar on home grows from where it stood to where it is now (700ms, once).
 - Math opens in 200ms. Buttons press in 140ms.
 - With reduced motion on, finished results show at once.
+
+## What we learned from others
+
+The owner likes Copilot Money and Robinhood (2026-12-24). Taken from Robinhood: one huge number, very little else, and motion only when a number changes. Taken from Copilot Money: say how it's going in one short line next to a simple picture. Left out: their colors and layouts, and anything that makes money feel like a game.
 
 ## Do's and Don'ts
 

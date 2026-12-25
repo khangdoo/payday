@@ -5,7 +5,7 @@ import {
   newState, defaultPriorities, parseMoney, formatMoney, addDays, daysBetween, paydayAfter,
   billsDue, planPayday, changeAmount, finishPayday, coverSurprise, averageLeft, progress,
   monthlyExpenses, comingPayday, startPeriod, carryOver, foodLeft, dayByDay,
-  guessBill, foodFor, plannedFood, foodPerPayday, changeFoodLeft, mostFoodLeft,
+  guessBill, gainFrom, weeksCovered, foodFor, plannedFood, foodPerPayday, changeFoodLeft, mostFoodLeft,
 } from './money.js';
 
 const $ = (dollars) => Math.round(dollars * 100);
@@ -548,5 +548,32 @@ describe('one guess for other bills', () => {
     assert.equal(rest.amount, plan.billsTotal - 10_000);
     assert.equal(rest.date, '2027-01-16');
     assert.equal(next.bills.filter((bill) => bill.guess).length, 1);
+  });
+});
+
+describe('what a payday changed', () => {
+  const base = newState({ usualPaycheck: 100_000, schedule: { everyDays: 14 }, bills: [guessBill(100_000)] });
+
+  test('savings that pass a goal say so, and the next goal shows where it stood', () => {
+    const before = { ...base, savings: 28_000 };
+    const gain = gainFrom(before, { ...before, savings: 127_000 }, [{ kind: 'starter', amount: 22_000 }, { kind: 'expenses', amount: 77_000 }]);
+    assert.equal(gain.saved, 99_000);
+    assert.deepEqual(gain.reached, [before.priorities[0].name]);
+    assert.equal(gain.was, 28_000);
+    assert.equal(gain.now, 127_000);
+  });
+
+  test('a debt that reaches zero is gone', () => {
+    const debt = { id: 'd', name: 'Card', balance: 5_000, startBalance: 9_000, rate: 24, minimum: 0 };
+    const before = { ...base, savings: 50_000, debts: [debt] };
+    const gain = gainFrom(before, { ...before, debts: [{ ...debt, balance: 0 }] }, [{ kind: 'debt', debtId: 'd', amount: 5_000 }]);
+    assert.deepEqual(gain.debts, [{ name: 'Card', amount: 5_000, gone: true }]);
+    assert.equal(gain.saved, 0);
+  });
+
+  test('weeks covered are whole weeks, rounded down', () => {
+    assert.equal(weeksCovered({ ...base, savings: 0 }), 0);
+    assert.equal(weeksCovered({ ...base, savings: 23_000 }), 0); // $1,000 a month is $230.14 a week
+    assert.equal(weeksCovered({ ...base, savings: 23_100 }), 1);
   });
 });

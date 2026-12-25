@@ -1,12 +1,11 @@
 // One payday, step by step. The paycheck is a piece of paper. Bills drop off it,
 // and the last piece is the instruction. slip.js does the moving, and
 // payday-flow.js decides every step and most of the words.
-import { formatMoney, addDays, parseMoney, foodLeft } from './money.js';
+import { formatMoney, addDays, parseMoney, foodLeft, gainFrom } from './money.js';
 import { safe, math, toggle, button, label, moneyField, line, topLine } from './parts.js';
 import { startSlip, dropAway } from './slip.js';
 import { nav, undoButton } from './home-screen.js';
-import { monthDay } from './words.js';
-import { longDate } from './words.js';
+import { longDate, monthDay } from './words.js';
 
 // ---------- Parts ----------
 
@@ -88,7 +87,7 @@ const screens = {
       <div class="actions">
         <button class="primary">See what to do</button>
       </div>
-    </form>${early(app) ? '' : nav()}`;
+    </form>${early(app) ? '' : nav('progress')}`;
   },
 
   ask: (v) => `${from(v)}<div class="tear">${sheet(v)}
@@ -162,9 +161,19 @@ export function paydayScreen(app) {
     const period = flow.period(app.data.period);
     const { paycheck } = flow.snapshot().now;
     const lower = paycheck > 0 && paycheck < app.data.state.usualPaycheck ? paycheck : null;
-    app.change({ state: flow.result(), period, flow: null, lower }, 'Undo payday');
+    const { state, came } = app.data;
+    const { done, fromSavings = 0 } = flow.snapshot().now;
+    const after = flow.result();
+    const moved = done.reduce((sum, move) => sum + move.amount, 0);
+    // An extra check that moves nothing doesn't wipe out what payday did.
+    const gain = !moved && early(app) ? app.data.gain : gainFrom(state, after, done, fromSavings);
+    app.change({
+      state: after, period, flow: null, lower, gain,
+      came: moved ? { since: came?.since ?? app.today, moved: (came?.moved ?? 0) + moved } : came,
+    }, 'Undo payday');
     app.flow = null;
-    app.home({ note });
+    // Home shows what moved on the goal itself, so it isn't said twice.
+    app.home(moved ? { grow: true } : { note });
   }
   function endShort() { const { title } = flow.view().message; finish(`${title}.${flow.result().bills.some((bill) => bill.rest) ? ' Asking before a bill is due usually helps.' : ''}`); }
 

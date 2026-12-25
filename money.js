@@ -571,6 +571,36 @@ export function progress(state) {
   return null; // Every priority is finished.
 }
 
+// What one payday changed: what was added, what got finished, and where the
+// current goal stood before. `moves` are the ones the person says they did.
+export function gainFrom(before, after, moves, used = 0) {
+  const sum = (kind) => total(moves.filter(kind));
+  const now = progress(after);
+  const goal = now && before.priorities.find((priority) => priority.kind === now.kind);
+  return {
+    used,
+    saved: sum((move) => move.kind !== 'debt' && move.kind !== 'investing'),
+    invested: sum((move) => move.kind === 'investing'),
+    debts: moves.filter((move) => move.kind === 'debt').map((move) => {
+      const debt = after.debts.find((d) => d.id === move.debtId);
+      return { name: debt.name, amount: move.amount, gone: debt.balance === 0 };
+    }),
+    reached: before.priorities.filter((priority) => {
+      if (priority.kind === 'debt') return false;
+      const [was, is] = [standing(before, priority), standing(after, priority)];
+      return is.target !== null && was.saved < is.target && is.saved >= is.target;
+    }).map((priority) => priority.name),
+    was: goal ? standing(before, goal).saved : 0,
+    now: now ? now.saved : 0,
+  };
+}
+
+// How many whole weeks of bills, food and gas savings could pay for.
+export function weeksCovered(state) {
+  const monthly = monthlyExpenses(state);
+  return monthly > 0 ? Math.floor((state.savings * 365) / (monthly * 12 * 7)) : 0;
+}
+
 function standing(state, priority) {
   if (priority.kind === 'investing') {
     return { saved: state.invested, target: targetFor(state, priority) };

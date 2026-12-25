@@ -70,7 +70,7 @@ export const app = {
     if (!app.data) return app.go('setup', {}, options);
     const { period, flow, again } = app.data;
     if (flow || again || !period || period.nextPayday <= app.today) return app.go('payday', {}, options);
-    app.go('home', { note: options?.note }, options);
+    app.go('home', { note: options?.note, grow: options?.grow }, options);
   },
 
   go(next, nextParams = {}, options = {}) {
