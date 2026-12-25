@@ -54,14 +54,14 @@ export function surpriseScreen(app, { bill, draft, plan: from } = {}) {
         const first = addDays(through, 1);
         if (gap) next = withBill(next, { name: gap < bill.amount ? `Rest of ${many ? 'new bills' : bill.name}` : bill.name, amount: gap, date: first, rest: true });
         const spent = fromPayday && { ...period, kept: period.kept - fromPayday, bills: [...period.bills, { name: bill.name, amount: fromPayday, due: bill.date < app.today ? app.today : bill.date }] };
-        finish({ state: next, ...(spent ? { period: spent } : {}) }, gap ? '' : `${bill.name} ${many ? 'are' : 'is'} covered.${fromSavings ? ` Savings is at ${formatMoney(savingsAfter)}.` : ''}`);
+        finish({ ...from?.changes, state: next, ...(spent ? { period: spent } : {}) }, gap ? '' : `${bill.name} ${many ? 'are' : 'is'} covered.${fromSavings ? ` Savings is at ${formatMoney(savingsAfter)}.` : ''}`);
       },
     },
   };
 
   function finish(changes, note) { app.change(changes, 'Undo bill'); app.flow = null; app.home({ note }); }
   function back() {
-    if (from) app.go('edit', from.back);
+    if (from) app.go(from.back.to ?? 'edit', from.back);
     else app.go('surprise', { draft: bill });
   }
 }

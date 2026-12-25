@@ -3,6 +3,7 @@
 import { parseMoney, formatMoney, defaultPriorities, targetFor, addDays, comingPayday, billsDue, guessBill } from './money.js';
 import { button, label, line, topLine, safe, FOOD_PER, newId } from './parts.js';
 import { COMMON, pickForm, readPicked, billForm, readBill } from './bills.js';
+import { badge } from './profile-screen.js';
 import { remind } from './reminder.js';
 import { undoButton } from './home-screen.js';
 import { exportText, read } from './store.js';
@@ -30,9 +31,10 @@ export function planScreen(app) {
   return {
     html: `${topLine(`<b>My plan</b>`, `<span class="pair">${undoButton(app)}${button('home', 'Close')}</span>`)}
       <h1 class="sr" tabindex="-1">My plan</h1>
+      <section class="group"><button type="button" class="day me" data-do="go" data-to="profile">${badge(app.data.profile?.name)}<span class="name">${app.data.profile ? safe(app.data.profile.name) : 'Add your name'}</span><span class="amount">Profile</span></button></section>
       ${group('Pay', row('pay', { name: 'Usual paycheck', note: often(state.schedule), amount: formatMoney(state.usualPaycheck) })
         + row('food', { name: 'Food and gas', note: `each ${state.foodPer ?? 'payday'}`, amount: formatMoney(state.foodAndGas) }))}
-      ${group('Bills', waiting(state).map((bill) => row(bill.guess ? 'other' : `bill:${bill.id}`, { name: bill.name, note: bill.guess ? 'your guess, each month' : bill.rest ? 'from last time' : bill.date ? `once, ${monthDay(bill.date)}` : `the ${ordinal(bill.dueDay)}`, amount: formatMoney(bill.amount) })).join('') + add('bills', 'Add bills') + (guessOf(state) ? '' : add('other', 'Add one guess for the rest')))}
+      ${group('Bills', waiting(state).map((bill) => row(bill.guess ? 'other' : `bill:${bill.id}`, { name: bill.name, note: bill.guess ? 'your guess, each month' : bill.rest ? 'from last time' : bill.date ? `once, ${monthDay(bill.date)}` : `the ${ordinal(bill.dueDay)}`, amount: formatMoney(bill.amount) })).join('') + add('bills', 'Add bills') + `<li class="piece add"><button type="button" data-do="go" data-to="spending">Find them in a bank file</button></li>` + (guessOf(state) ? '' : add('other', 'Add one guess for the rest')))}
       ${group('Savings and debts', row('savings', { name: 'Savings', amount: formatMoney(state.savings) })
         + state.debts.filter((debt) => debt.balance > 0).map((debt) => row(`debt:${debt.id}`, { name: debt.name, note: `${debt.rate}% interest`, amount: formatMoney(debt.balance) })).join('') + add('debt:new', 'Add a debt'))}
       ${group('Where extra money goes, in order', state.priorities.map((p) => {
@@ -236,6 +238,24 @@ export function editScreen(app, { item, draft, walk }) {
   };
 }
 
+// Puts new monthly bills on the list. `inside` takes them out of the guess, so
+// nothing is counted twice.
+export function addToPlan(app, added, { inside, back, then, changes = {} }) {
+  const { state } = app.data;
+  const guess = guessOf(state);
+  const all = { ...state, bills: [...state.bills, ...added] };
+  const done = (saved) => { app.change({ ...changes, state: saved }, 'Undo add'); app.flow = null; then(); };
+  if (inside && guess) return done(withGuess(all, guess.amount - added.reduce((sum, b) => sum + b.amount, 0)));
+  // Due before the next check, which nobody has set money aside for yet.
+  const covered = state.billsCoveredThrough;
+  const early = covered >= app.today ? billsDue(added, addDays(app.today, -1), covered) : [];
+  if (!early.length) return done(all);
+  app.go('surprise', {
+    bill: { name: early.length > 1 ? 'New bills' : early[0].name, amount: early.reduce((sum, b) => sum + b.amount, 0), date: early[0].due },
+    plan: { bills: added, back, changes },
+  });
+}
+
 // Tap every bill you pay, then a screen for each. Nothing is saved until the end,
 // so one undo takes them all back.
 function addBills(app, walk) {
@@ -269,22 +289,12 @@ function addBills(app, walk) {
     if (to < left.length) return go({ names: left, made: list, at: to });
     finish(list.filter((b) => left.includes(b.name)));
   };
-  function finish(added) {
-    if (!added.length) return app.go('plan');
-    const all = { ...state, bills: [...state.bills, ...added] };
-    if (walk.inside && guess) return done(withGuess(all, guess.amount - added.reduce((sum, b) => sum + b.amount, 0)));
-    // Due before the next check, which nobody has set money aside for yet.
-    const covered = state.billsCoveredThrough;
-    const early = covered >= app.today ? billsDue(added, addDays(app.today, -1), covered) : [];
-    if (!early.length) return done(all);
-    app.go('surprise', {
-      bill: { name: early.length > 1 ? 'New bills' : early[0].name, amount: early.reduce((sum, b) => sum + b.amount, 0), date: early[0].due },
-      plan: { bills: added, back: { item: 'bills', walk: { ...walk, made: added, at: names.length - 1 } } },
-    });
-  }
-  const done = (saved) => { app.change({ state: saved }, 'Undo add'); app.flow = null; app.go('plan'); };
-  const back = () => { go({ at: at ? at - 1 : undefined }); return true; };
+  const finish = (added) => (added.length ? addToPlan(app, added, {
+    inside: walk.inside, back: { item: 'bills', walk: { ...walk, made: added, at: names.length - 1 } }, then: () => app.go('plan'),
+  }) : app.go('plan'));
+  const back = () => { app.way = 'back'; go({ at: at ? at - 1 : undefined }); return true; };
   return {
+    key: `bill-${at}`,
     html: topLine(`Bill ${at + 1} of ${names.length}`, button('back', 'Back')) + billForm({ name, bill, others: button('skipBill', 'Skip this one') }),
     back,
     submit: {
@@ -340,13 +350,13 @@ export function dataScreen(app, { confirm, incoming, message } = {}) {
       html: `${topLine('My data', close)}<section class="day" aria-label="Bring back a copy"><h1 tabindex="-1">Use this copy?</h1>
         <p class="why">It has ${plural(state.bills.length, 'bill')}, ${plural(state.debts.length, 'debt')} and ${formatMoney(state.savings)} in savings.${has ? ' It replaces everything here now.' : ''}</p>
         <div class="bottom actions">${button('replace', 'Use this copy', 'primary')}<div class="others">${button('data', 'Cancel')}</div></div></section>`,
-      do: { plan: () => app.go('plan'), data: () => app.go('data'), replace: () => { const { state, period } = incoming; app.broken = undefined; app.flow = null; if (has) app.change({ state, period, flow: null }, 'Undo bring back'); else app.start({ version: 1, state, period, flow: null, undo: null }); app.home(); } },
+      do: { plan: () => app.go('plan'), data: () => app.go('data'), replace: () => { const { state, period, gain, came, profile, spending } = incoming; const kept = { state, period, gain, came, profile, spending, flow: null }; app.broken = undefined; app.flow = null; if (has) app.change(kept, 'Undo bring back'); else app.start({ version: 1, ...kept, undo: null }); app.home(); } },
     };
   }
   if (confirm === 'delete') {
     return {
       html: `${topLine('My data', close)}<section class="day" aria-label="Delete everything"><h1 tabindex="-1">Delete everything?</h1>
-        <p class="why">Your bills, savings, debts and paydays will be gone from this device. This is the one thing Next Dollar can’t undo.</p>
+        <p class="why">Your bills, savings, debts, paydays and spending will be gone from this device. This is the one thing Next Dollar can’t undo.</p>
         <div class="bottom actions">${button('data', 'Keep my data', 'primary')}<div class="others">${button('erase', 'Delete everything')}</div></div></section>`,
       do: { plan: () => app.go('plan'), data: () => app.go('data'), erase: () => { app.erase(); app.home(); } },
     };
@@ -377,7 +387,7 @@ export function dataScreen(app, { confirm, incoming, message } = {}) {
       const [file] = input.files ?? [];
       if (!file) return;
       try {
-        if (file.size > 2_000_000) throw new Error();
+        if (file.size > 5_000_000) throw new Error();
         app.go('data', { confirm: 'replace', incoming: read(await file.text()) });
       } catch {
         app.go('data', { message: 'That file didn’t work. Choose one you saved from this app.' });

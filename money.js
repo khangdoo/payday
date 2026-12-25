@@ -546,6 +546,15 @@ function paydaysToReach(amount, perPayday) {
 }
 
 // Where the current priority stands, with an estimated finish date.
+// Every goal in order: done, the one being filled, or still ahead.
+export function path(state) {
+  const now = progress(state);
+  return state.priorities.map((priority) => {
+    const { saved, target } = standing(state, priority);
+    return { kind: priority.kind, name: priority.name, now: priority.kind === now?.kind, done: target !== null && saved >= target };
+  });
+}
+
 export function progress(state) {
   checkState(state);
   const average = averageLeft(state);

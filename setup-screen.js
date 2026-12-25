@@ -28,6 +28,19 @@ const stateFor = (app, food = 0, per = 'payday') => newState({
   usualPaycheck: draft.paycheck, foodAndGas: food, foodPer: per, schedule: draft.schedule, bills: [...draft.bills, ...(draft.other ? [guessBill(draft.other)] : [])],
 });
 
+// What the app does, shown instead of explained: one made-up check, sorted. The
+// first question is right under it, so the intro never costs a tap.
+const EXAMPLE = [['Rent', 60000], ['Phone', 5000], ['Food and gas', 25000]];
+const intro = () => {
+  const pay = 120000, left = EXAMPLE.reduce((sum, [, cents]) => sum - cents, pay);
+  return `<section class="intro"><h1 tabindex="-1">Know what to do with your next dollar</h1>
+    <p>Bills first, then savings, then investing. One clear step every payday.</p>
+    <div class="demo" role="img" aria-label="An example. From a ${formatMoney(pay)} check, ${EXAMPLE.map(([name, cents]) => `${name} takes ${formatMoney(cents)}`).join(', ')}. The answer: move ${formatMoney(left)} to savings.">
+      <div class="demo-slip"><p><span>Example paycheck</span><b>${formatMoney(pay)}</b></p>${EXAMPLE.map(([name, cents]) => `<p><span>${name}</span><b>−${formatMoney(cents)}</b></p>`).join('')}</div>
+      <div class="demo-answer"><span>Move</span><b>${formatMoney(left)}</b><span>to savings</span></div>
+    </div></section>`;
+};
+
 export function setupScreen(app) {
   const show = (step, options) => {
     draft.step = step;
@@ -39,13 +52,13 @@ export function setupScreen(app) {
   // The bill being asked about, and what's already known about it.
   const asking = () => { const name = draft.step === 'rent' ? 'Rent' : draft.names[draft.at]; return { name, bill: draft.bills.find((bill) => bill.name === name) }; };
   // The phone's back button goes back one question.
-  const goBack = () => { if (!before) return false; if (draft.step === 'bill' && draft.at) draft.at--; else if (before === 'bill') draft.at = draft.names.length - 1; draft.step = before; saveSetup(draft); app.draw(); return true; };
+  const goBack = () => { if (!before) return false; if (draft.step === 'bill' && draft.at) draft.at--; else if (before === 'bill') draft.at = draft.names.length - 1; draft.step = before; saveSetup(draft); app.way = 'back'; app.draw(); return true; };
   const { today } = app;
 
   const steps = {
     paycheck: () => ({
-      html: `${topLine('Next Dollar')}<form class="paper entry" data-submit="paycheck" novalidate>
-        <h1 tabindex="-1">How much is this paycheck?</h1>
+      html: `${topLine('Next Dollar')}${intro()}<form class="paper entry" data-submit="paycheck" novalidate>
+        <h2 class="ask-first">How much is this paycheck?</h2>
         <div data-first>${moneyField('Paycheck', draft.paycheck)}</div>
         <p class="note" id="note" aria-live="polite">A few quick questions, then you’ll know what to do with it.</p>
         <div class="actions"><button class="primary">Next</button></div></form>
@@ -150,6 +163,7 @@ export function setupScreen(app) {
 
   return {
     step: `setup-${draft.step}`,
+    key: `setup-${draft.step}-${draft.step === 'bill' ? draft.at : ''}`,
     ...steps[draft.step](),
     back: goBack,
     // Shows what the amount comes to for this check, as it's typed.

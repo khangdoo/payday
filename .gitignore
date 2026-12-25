@@ -2,3 +2,9 @@
 payday-export*.json
 *.private.*
 node_modules/
+next-dollar-export*.json
+# Bank downloads.
+*.csv
+*.ofx
+*.qfx
+*.qbo

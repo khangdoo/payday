@@ -3,7 +3,9 @@ name: Next Dollar
 description: The paycheck is a slip of paper, and the last piece is the answer.
 colors:
   ground: "#b0cde0"
-  paper: "#fdfdfc"
+  sky: "#cfe1ee"
+  haze: "#f1f6fa"
+  paper: "#ffffff"
   share: "#dce9f1"
   ink: "#14202b"
   ink-soft: "#44535f"
@@ -42,7 +44,7 @@ typography:
     fontSize: "0.875rem"
     fontWeight: 400
 rounded:
-  paper: "14px"
+  paper: "20px"
   button: "14px"
 spacing:
   tear: "10px"
@@ -73,8 +75,8 @@ This is an app people use on payday, tired and one-handed. The paper gives it ty
 Cool blue-gray and white paper, with one strong yellow that means "this is your answer."
 
 - **Copy Yellow** (#ffd23f, dark #f5c62e): the instruction piece, and the label on its button. Text on it is always dark ink, in both themes.
-- **Ground** (#b0cde0, dark #0e1922): behind the paper, a soft sky that gets lighter toward the bottom (#9dbfd8 to #c9deea, dark #0a1219 to #15242f). It also shows through the perforations.
-- **Paper** (#fdfdfc, dark #243542): the paycheck and its pieces.
+- **Sky** (#cfe1ee to #f1f6fa, dark #0a1219 to #15242f): the page behind the cards, almost white so the cards feel light. **Ground** (#b0cde0, dark #0e1922) shows through the perforations.
+- **Paper** (#ffffff, dark #243542): the paycheck and its pieces.
 - **Share** (#dce9f1, dark #355067): shading that shows a piece's part of the paycheck.
 - **Ink** (#14202b, dark #edf3f7) and **Soft Ink** (#44535f, dark #b3c2cd): text and smaller notes.
 
@@ -101,13 +103,13 @@ Entering a paycheck shows one whole piece of paper with nothing torn off.
 
 ## Elevation & Depth
 
-One light from above. Paper has a bright top edge and one soft shadow on the ground, tinted blue, never black in light mode. Home and the bills under it share one shadow, so they read as one sheet. Nothing on top of the paper has a shadow, except the punched days, which are shaded inside like real holes.
+One light from above. Paper has a bright top edge and one soft shadow on the ground, tinted blue, never black in light mode. Home and the bills under it share one shadow, so they read as one sheet. Nothing on top of the paper has a shadow.
 
 The owner asked for a more beautiful look on 2026-12-24. Before that, the paper was flat.
 
 ## Shapes
 
-- Paper and buttons have 14px corners.
+- Cards have 20px corners and buttons have 14px.
 - Perforations are rows of small holes, 10px apart, between pieces.
 - Torn edges are half circles on the same 10px spacing, matching on both sides.
 
@@ -116,13 +118,15 @@ The owner asked for a more beautiful look on 2026-12-24. Before that, the paper 
 ## Components
 
 - **Piece:** name and due date on the left, amount on the right, at least 48px tall. Tap it to see the math right below it. Each one opens and closes on its own.
-- **Home (the number):** what's left of the slip. The number is on the paper, and the bills this check still has to pay hang below it, attached by perforations. More than three fold into one row.
-- **Days left (home):** a calendar page from this week to payday. A day that has passed is punched out of the paper, today has a ring, bill days are solid, and payday has a dotted ring. Tapping it opens the day by day view. Screen readers skip it, because the number, date and bills already say the same thing.
-- **Adding a bill in setup:** tap a common name, type the amount, tap the day of the month. Tapping the day finishes it. Nobody types a common name or opens a date picker.
+- **Home:** three cards, each about one thing: the number (with "I got paid"), the goal, and the bills still to come. More than three bills fold into one row. Before adding anything here, take something out.
+- **Adding bills:** tap every bill you pay, then a screen for each: type the amount, tap the day, and the next one comes up. Picked bills show a check mark, not only a color.
 - **What the app already knows** is one line with "Change" at the end, not a row of fields. The fields open only when someone asks.
-- **A guess** (other bills) always says it's a guess, and never shows as a bill day on the calendar.
+- **A guess** (other bills) always says it's a guess.
 - **Goal bar:** 56px tall, on the answer and in Progress. Its length is the true share of the goal. A line of perforations marks where the goal stood before this move.
-- **Progress on home:** the goal, its bar, what this payday added, and what that means in daily life ("Savings could cover 3 weeks of bills and food"). It opens Progress. Only real dollars and things the numbers show: no streaks, badges or confetti. A payday that used savings says savings did its job.
+- **Goal card on home:** the goal, its bar and one line: what this payday added, or how many steps are left until investing. It opens Progress, which has the rest. Only real dollars: no streaks, badges or confetti.
+- **The road to investing:** one short piece for each goal, in the person's order. Solid is done, outlined is now, pale is ahead. On Progress and Profile.
+- **Spending:** the total, then each category with a thin bar showing its share. Neutral words only ("$12 more than the month before"), never good or bad.
+- **The intro:** a made-up paycheck sorts itself once, with the first question right under it, so it never costs a tap.
 - **The two weeks:** the same sheet and the same number in the same place. The line drops at each bill as a row of tear dots. The words under the number always add up to it.
 - **Outline button:** an action that's available but not needed right now, like "I got paid" on home.
 - **Unpaid bills:** what a check couldn't reach stays on home and comes first next payday, until the person says it's paid.
@@ -143,6 +147,7 @@ The owner asked for a more beautiful look on 2026-12-24. Before that, the paper 
 - On home, the number counts for 280ms only when its own amount changed.
 - Holding the slip still pauses it. Only a quick tap skips.
 - Right after Done, the goal bar on home grows from where it stood to where it is now (700ms, once).
+- A new screen glides in from the side (240ms), and going back comes from the other side. Cards rise one after another, 40ms apart. Spending bars grow once (500ms).
 - Math opens in 200ms. Buttons press in 140ms.
 - With reduced motion on, finished results show at once.
 

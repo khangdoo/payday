@@ -1,6 +1,6 @@
 // One screen: what you're working on, how close it is, and about when you'll get there.
 import { progress, formatMoney, targetFor, averageLeft, foodPerPayday } from './money.js';
-import { big, button, label, math, toggle, topLine, safe, means } from './parts.js';
+import { big, button, label, math, toggle, topLine, safe, means, pathLine } from './parts.js';
 import { fullDate, monthDay, plural, sentences } from './words.js';
 
 const about = (cents) => formatMoney(Math.round(cents / 100) * 100);
@@ -44,8 +44,9 @@ export function progressScreen(app) {
     html: `${topLine('Progress', button('home', 'Close'))}
       <section class="day" aria-label="Progress">${main}
         ${far ? `<p class="rest">${far}</p>` : ''}
+        ${pathLine(state)}
         <h2>Your list, in order</h2><ul>${others}</ul>
-        <div class="bottom actions">${button('go', 'Change my list', 'quiet', 'data-to="edit" data-item="priorities"')}</div>
+        <div class="bottom actions">${button('go', 'Change my list', 'quiet', 'data-to="edit" data-item="priorities"')}${button('go', 'What is investing?', 'quiet', 'data-to="learn"')}</div>
       </section>`,
     do: {},
   };

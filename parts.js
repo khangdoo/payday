@@ -1,5 +1,5 @@
 // The small pieces of HTML every screen shares.
-import { formatMoney, weeksCovered } from './money.js';
+import { formatMoney, weeksCovered, path } from './money.js';
 import { ordinal, plural, sentences } from './words.js';
 
 // People type their own names for things, so they're shown as text, never as code.
@@ -46,6 +46,24 @@ export function gained(gain) {
     ...gain.debts.map((debt) => (debt.gone ? `${debt.name} is paid off, so that’s one less payment every month.` : `You paid ${formatMoney(debt.amount)} off ${debt.name}.`)),
     gain.invested && `You moved ${formatMoney(gain.invested)} to investing.`,
   );
+}
+
+// The road to investing, in the person's own order. No debt means no debt step.
+const road = (state) => path(state).filter((step) => step.kind !== 'debt' || state.debts.length);
+
+export function roadLeft(state) {
+  const steps = road(state);
+  const at = steps.findIndex((step) => step.now), last = steps.findIndex((step) => step.kind === 'investing');
+  if (at < 0) return '';
+  if (steps[at].kind === 'investing') return 'You’ve reached investing';
+  const left = steps.slice(at, Math.max(at, last)).filter((step) => !step.done).length;
+  return last > at ? `${plural(left, 'step')} until investing` : `Step ${at + 1} of ${steps.length}`;
+}
+
+// The same road as a picture, with one piece for each goal.
+export function pathLine(state) {
+  const words = roadLeft(state);
+  return words && `<span class="path"><span class="dots" aria-hidden="true">${road(state).map((step) => `<i class="${step.now ? 'now' : step.done ? 'done' : ''}"></i>`).join('')}</span><span>${words}</span></span>`;
 }
 
 export function means(state) {

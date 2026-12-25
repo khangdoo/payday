@@ -12,8 +12,11 @@
 //   came    { since, moved }, everything moved toward goals so far
 //   again   { paycheck, until, food }, a payday to work out again after a plan change
 //   lower   a check smaller than usual, so home can offer to plan with it
+//   profile { name }, only for saying hello
+//   spending { rows, rules, no }, what came from bank files (see spending.js)
 //   undo    { label, date, data }, the way everything was one change ago
 import { checkState, dayByDay } from './money.js';
+import { CATEGORIES } from './spending.js';
 
 const KEY = 'payday';
 export const VERSION = 1;
@@ -54,7 +57,7 @@ export function read(text) {
   checkState(data.state);
   if (data.period) dayByDay(data.period);
   if (data.period && !dayByDay(data.period).every((day) => Number.isSafeInteger(day.balance))) throw new Error('The amounts are damaged.');
-  return { version: VERSION, state: data.state, period: data.period ?? null, flow: data.flow ?? null, playedOn: data.playedOn ?? null, seenPlan: Boolean(data.seenPlan), reminded: Boolean(data.reminded), gain: readGain(data.gain), came: cents(data.came?.moved) && isDay(data.came.since) ? { since: data.came.since, moved: data.came.moved } : null, again: data.again ?? null, lower: data.lower ?? null, undo: data.undo ?? null };
+  return { version: VERSION, state: data.state, period: data.period ?? null, flow: data.flow ?? null, playedOn: data.playedOn ?? null, seenPlan: Boolean(data.seenPlan), reminded: Boolean(data.reminded), gain: readGain(data.gain), came: cents(data.came?.moved) && isDay(data.came.since) ? { since: data.came.since, moved: data.came.moved } : null, again: data.again ?? null, lower: data.lower ?? null, profile: typeof data.profile?.name === 'string' && data.profile.name.trim() ? { name: data.profile.name.slice(0, 40) } : null, spending: readSpending(data.spending), undo: data.undo ?? null };
 }
 
 // These only fill in words on home, so a damaged one is left out, not refused.
@@ -67,5 +70,12 @@ function readGain(gain) {
   return ok ? gain : null;
 }
 
+function readSpending(spending) {
+  const ok = Array.isArray(spending?.rows) && spending.rows.length && spending.rows.every((row) => isDay(row?.date) && typeof row.name === 'string' && cents(row.cents))
+    && Array.isArray(spending.no) && spending.no.every((name) => typeof name === 'string')
+    && spending.rules && Object.values(spending.rules).every((key) => Object.hasOwn(CATEGORIES, key));
+  return ok ? spending : null;
+}
+
 // The file someone keeps. It leaves out undo and unfinished paydays.
-export const exportText = ({ state, period, gain, came }) => JSON.stringify({ version: VERSION, state, period, gain, came }, null, 2);
+export const exportText = ({ state, period, gain, came, profile, spending }) => JSON.stringify({ version: VERSION, state, period, gain, came, profile, spending }, null, 2);

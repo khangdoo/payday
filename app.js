@@ -9,6 +9,8 @@ import { paydayScreen } from './payday-screen.js';
 import { homeScreen, daysScreen, foodScreen } from './home-screen.js';
 import { progressScreen } from './progress-screen.js';
 import { surpriseScreen } from './surprise-screen.js';
+import { spendingScreen } from './spending-screen.js';
+import { profileScreen, learnScreen } from './profile-screen.js';
 import { setupScreen } from './setup-screen.js';
 import { planScreen, editScreen, dataScreen, brokenScreen } from './plan-screen.js';
 
@@ -16,6 +18,7 @@ const root = document.querySelector('main');
 const screens = {
   home: homeScreen, days: daysScreen, food: foodScreen, payday: paydayScreen, progress: progressScreen, surprise: surpriseScreen,
   setup: setupScreen, plan: planScreen, edit: editScreen, data: dataScreen, broken: brokenScreen,
+  spending: spendingScreen, profile: profileScreen, learn: learnScreen,
 };
 
 const localToday = () => {
@@ -25,6 +28,7 @@ const localToday = () => {
 
 const started = load();
 let outdated = false; // a newer version is ready
+let shown = null; // what was on screen last, so only a new screen glides in
 let screen, stop = () => {}, shownAt = -Infinity, name = '', params = {};
 
 export const app = {
@@ -97,6 +101,11 @@ export const app = {
     stop = () => {};
     screen = screens[name](app, params);
     root.dataset.step = screen.step ?? name;
+    // The payday slip and the day by day line have their own motion.
+    const key = screen.key ?? screen.step ?? name;
+    if (first || key === shown || ['payday', 'days'].includes(name)) delete root.dataset.enter;
+    else root.dataset.enter = app.way ?? 'next';
+    [shown, app.way] = [key, undefined];
     for (const mark of ['data-moving', 'data-ready', 'data-bills']) root.removeAttribute(mark);
     root.innerHTML = (app.unsaved ? '<p class="notice" role="alert">This didn’t save. Your phone may be full, or private browsing may be on.</p>' : '') + screen.html;
     app.settled();
@@ -118,9 +127,9 @@ root.addEventListener('click', (event) => {
   const pressed = event.target.closest('[data-do]');
   if (pressed) {
     const action = pressed.dataset.do;
-    if (action === 'home') return app.home();
+    if (action === 'home') { app.way = 'back'; return app.home(); }
     if (action === 'go') return app.go(pressed.dataset.to, { item: pressed.dataset.item });
-    if (action === 'undoChange') { app.undo(); return name === 'plan' ? app.draw() : app.home(); }
+    if (action === 'undoChange') { app.undo(); return name === 'plan' ? app.draw() : name === 'spending' ? app.go('spending') : app.home(); }
     return screen.do[action](pressed);
   }
   const number = event.target.closest('[data-math]');
@@ -197,7 +206,7 @@ function clearNote(form) {
 }
 
 root.addEventListener('change', (event) => screen.changed?.(event.target));
-addEventListener('popstate', () => { if (!screen.back?.()) app.home({ fromBack: true }); });
+addEventListener('popstate', () => { app.way = 'back'; if (!screen.back?.()) app.home({ fromBack: true }); });
 
 // An app left open overnight wakes up on the right day.
 document.addEventListener('visibilitychange', () => {

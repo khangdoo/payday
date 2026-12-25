@@ -2,7 +2,7 @@
 // tapping the number turns "what's left to spend" into "what's in checking", and
 // a line under it follows that money to the next payday.
 import { formatMoney, foodLeft, dayByDay, daysBetween, changeFoodLeft, mostFoodLeft, parseMoney, progress } from './money.js';
-import { big, button, label, moneyField, topLine, safe, gained, means } from './parts.js';
+import { big, button, label, moneyField, topLine, safe, gained, roadLeft } from './parts.js';
 import { remind } from './reminder.js';
 import { longDate, monthDay, weekdayDate, shortDate, list, sentences } from './words.js';
 
@@ -11,42 +11,27 @@ const about = (cents) => formatMoney(Math.round(cents / 100) * 100);
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 let showing = null; // home's last number, so a new one can count from it
 
-export const nav = (also) => `<div class="others nav">${button('go', 'Surprise bill', 'quiet', 'data-to="surprise"')}${also ? button('go', 'Progress', 'quiet', 'data-to="progress"') : ''}${button('go', 'My plan', 'quiet', 'data-to="plan"')}</div>`;
+const HELLO = (app) => (app.data.profile ? `Hi, ${safe(app.data.profile.name)}` : longDate(app.today));
+const WORDS = { progress: 'Progress', spending: 'Spending' };
+export const nav = (also) => `<div class="others nav">${button('go', 'Surprise bill', 'quiet', 'data-to="surprise"')}${button('go', WORDS[also], 'quiet', `data-to="${also}"`)}${button('go', 'My plan', 'quiet', 'data-to="plan"')}</div>`;
 export const undoButton = (app) => (app.canUndo() ? button('undoChange', app.data.undo.label) : '');
 
 // ---------- The number ----------
 
 const MOST_BILLS = 3; // more than this fold into one row, as on the slip
 
-// The days until the next check, as a calendar page. A day that has passed is
-// punched out of the paper, so the page shows how far the money still has to go.
-// It repeats what the number, the date and the bills say, so screen readers skip it.
-const MOST_WEEKS = 6;
-
-function daysLeft(days, today) {
-  const weekday = (date) => new Date(`${date}T00:00Z`).getUTCDay();
-  const from = weekday(days[0].date);
-  const cells = [...Array(from).fill(null), ...days];
-  const thisWeek = Math.floor(cells.findIndex((day) => day?.date === today) / 7);
-  if (thisWeek < 0) return ''; // payday has passed
-  const left = cells.slice(thisWeek * 7);
-  if (left.length > MOST_WEEKS * 7) return '';
-  const look = (day) => (day === days.at(-1) ? 'check' : day.date < today ? 'past' : day.date === today ? 'today' : '');
-  return `<div class="weeks${left.length > 28 ? ' many' : ''}" data-do="days" aria-hidden="true">${[...'SMTWTFS'].map((letter) => `<b>${letter}</b>`).join('')}${left.map((day) => (day
-    ? `<i class="${look(day)}${day.bills.some((bill) => !bill.guess) && day.date >= today ? ' bill' : ''}">${Number(day.date.slice(8))}</i>` : '<i class="none"></i>')).join('')}</div>`;
-}
-
 // How far they've come, right where they already look. Tapping it opens Progress.
 // The holes in the bar mark where the goal stood before this payday.
 function goal({ state, gain }) {
   const now = progress(state);
   const marked = gain && now?.target && gain.now === now.saved && gain.was > 0 && gain.was < gain.now;
-  const words = [gained(gain), means(state)].filter(Boolean);
+  // One line only: what this payday did, or else how far investing is.
+  const line = gained(gain) || roadLeft(state);
   const amount = !now ? '' : now.target ? `${about(now.saved)}${now.kind === 'debt' ? ' paid' : ''} of ${about(now.target)}` : `${formatMoney(now.saved)} so far`;
   return `<button type="button" class="goal" data-do="go" data-to="progress" aria-description="Opens your progress">
     <span class="row"><span class="name">${now ? safe(now.name) : 'Every goal on your list is full'}</span><span class="amount">${amount}</span></span>
     ${now?.target ? `<span class="bar" style="--share:${(now.saved / now.target) * 100}%">${now.saved ? `<span>${marked ? `<i style="left:${(gain.was / gain.now) * 100}%"></i>` : ''}</span>` : ''}</span>` : ''}
-    ${words.map((line, i) => `<span class="${i || !gained(gain) ? 'life' : 'won'}">${safe(line)}</span>`).join('')}
+    ${line ? `<span class="won">${safe(line)}</span>` : ''}
   </button>`;
 }
 
@@ -84,9 +69,8 @@ export function homeScreen(app, { note, grow } = {}) {
   const quietly = !owed.length && !lower;
   const offerReminder = quietly && !app.data.reminded;
   const offerPlan = quietly && app.data.reminded && !app.data.seenPlan;
-  const calendar = daysLeft(days, app.today);
 
-  const html = `${topLine(longDate(app.today), undoButton(app))}
+  const html = `${topLine(HELLO(app), undoButton(app))}
     <div class="cards"><section class="day" aria-label="Today">
       <h1 tabindex="-1"><span class="words">${above}</span>${big(Math.round(amount / 100) * 100, 'data-do="days" aria-description="Shows your money day by day"')}<span class="words">${below}</span></h1>
       ${note ? `<p class="rest">${safe(note)}</p>` : ''}
@@ -97,11 +81,11 @@ export function homeScreen(app, { note, grow } = {}) {
       <button type="button" class="outline" data-do="paid">I got paid</button>
     </section>
     <section class="day" aria-label="Your goal">${goal(app.data)}${offerPlan ? `<div class="tell">${button('go', 'Add savings and debts', 'quiet', 'data-to="plan"')}</div>` : ''}</section>
-    <div class="whole">${calendar || offerReminder ? `<div class="day">${calendar}${offerReminder ? `<div class="tell">${button('remind', 'Remind me on payday')}</div>` : ''}</div>` : ''}
-    <section class="paper stub" aria-label="Bills still to come">
-      ${rows.length ? `<ul>${rows.map((bill) => `<li class="piece"><button type="button" data-do="day" data-day="${bill.i}">${label({ ...bill, amount: formatMoney(bill.amount) })}</button></li>`).join('')}</ul>`
-        : '<p class="piece still">No more bills before your next payday.</p>'}
-    </section></div></div>${nav()}`;
+    <div class="whole"><section class="paper stub" aria-label="Bills still to come">
+      ${rows.length ? `<h2>Bills until ${until}</h2><ul>${rows.map((bill) => `<li class="piece"><button type="button" data-do="day" data-day="${bill.i}">${label({ ...bill, amount: formatMoney(bill.amount) })}</button></li>`).join('')}</ul>`
+        : '<p class="still">No more bills before your next payday.</p>'}
+      ${offerReminder ? `<div class="piece add">${button('remind', 'Remind me on payday', '')}</div>` : ''}
+    </section></div></div>${nav('spending')}`;
 
   return {
     html,
