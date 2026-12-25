@@ -136,6 +136,15 @@ export function createFlow(state, today) {
     return rows.map((row) => ({ ...row, share: plan.available ? Math.min(1, row.amount / plan.available) : 0 }));
   }
 
+  // What the slip animation needs, in cents. The bills and what's left add up to
+  // the total. There's nothing to play once a move is made, or if money runs short.
+  function slip() {
+    if (history.length || now.step === 'short') return null;
+    const bills = pieces().filter((piece) => !piece.sign && piece.key !== 'kept')
+      .map(({ name, note, amount }) => ({ name, note, amount }));
+    return { bills, total: now.plan.available, left: now.plan.left, to: current()?.amount ?? null };
+  }
+
   // ---------- What the answer says ----------
 
   function why() {
@@ -249,6 +258,8 @@ export function createFlow(state, today) {
       paycheck: { amount: formatMoney(paycheck), date: longDate(plan.date) },
       canChangePaycheck: step !== 'edit' && !history.length,
       canUndo: history.length > 0,
+      held: plan.heldBefore ? formatMoney(plan.heldBefore) : '',
+      slip: slip(),
       pieces: pieces().map((piece) => ({ ...piece, amount: (piece.sign ?? '') + formatMoney(piece.amount), lines: piece.lines?.map((l) => ({ ...l, amount: formatMoney(l.amount) })) })),
       ...(step === 'ask' || step === 'edit'
         ? { move: { amount: formatMoney(move.amount), cents: move.amount, place: place(move), why: why(), rest: rest(), math: leftMath(), most: formatMoney(mostYouCanMove(now.offer)) } }

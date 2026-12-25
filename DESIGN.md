@@ -24,9 +24,9 @@ typography:
     letterSpacing: "-0.04em"
   result:
     fontFamily: "Archivo, sans-serif"
-    fontSize: "min(2.25rem, 13vw)"
-    fontWeight: 700
-    lineHeight: 1.15
+    fontSize: "min(3.25rem, 13vw)"
+    fontWeight: 800
+    lineHeight: 1.05
   instruction:
     fontFamily: "Archivo, sans-serif"
     fontSize: "min(1.625rem, 13vw)"
@@ -64,7 +64,7 @@ components:
 
 The owner picked Slip on 2026-12-23 over two other working screens. Sentence put the answer and the math in plain sentences. Split let you drag a line between two halves.
 
-The paycheck is one piece of paper. Bills are pieces of it, joined by perforations. The last piece has come away, turned yellow, and become the instruction. The slip, the two weeks and the number are the same paper changing shape, so all three use the values in this file.
+The paycheck is one piece of paper. Bills drop off it one at a time while the number counts down. What's left turns yellow and becomes the instruction. The owner picked this version, Drop, on 2026-12-24 over Pull (drag every bill off) and Rip (swipe each one). The slip, the two weeks and the number are the same paper changing shape, so all three use the values in this file.
 
 This is an app people use on payday, tired and one-handed. The paper gives it type, color, shading and one tear. Everything else is an ordinary, familiar control.
 
@@ -87,7 +87,7 @@ Light or dark follows the phone's setting. There is no switch in the app.
 **Font:** Archivo, saved in `fonts/` so it works offline. Numbers are tabular, so they line up and don't shift as they change.
 
 - **Answer** (800, up to 7.5rem): the dollar amount, always the largest thing on the screen.
-- **Result** (700, 2.25rem): what happened after done or skip.
+- **Result** (800, 3.25rem): what happened after done or skip.
 - **Instruction** (700, 1.625rem): the words around the amount.
 - **Body** (400 to 700, 1rem) and **Note** (400, 0.875rem): piece names, reasons and due dates.
 
@@ -123,12 +123,12 @@ Flat, with no shadows. The gap at the tear is what separates the answer from the
 
 ## Motion
 
-- Only a new piece tears: after entering a paycheck, moving money or skipping. Undo, Cancel and Change amount never replay it.
-- The answer starts attached and comes away by 10px (260ms, `cubic-bezier(0.23, 1, 0.32, 1)`).
+- **The slip** plays once per payday, in about 3 seconds. The whole paycheck holds still for half a second first. Bigger bills take a little longer to go.
+- One number drives everything, so the slip can be caught, dragged back or skipped at any moment. 84px of finger travel takes out one bill. A flick takes the rest. Letting go settles with a 0.55s spring and no bounce.
+- The big number never leaves its place. It counts down, then grows into the answer.
+- A move marked as done drops away the same way (420ms). Undo, Skip, Cancel and Change amount never animate.
 - Math opens in 200ms. Buttons press in 140ms.
 - With reduced motion on, finished results show at once.
-
-The full slip animation is designed in step 4.
 
 ## Do's and Don'ts
 
@@ -142,6 +142,6 @@ The full slip animation is designed in step 4.
 
 ### Don't:
 
-- **Don't** use size, height or shading that misstates an amount.
+- **Don't** use size, height or shading that misstates an amount. One exception: on the slip, a bill too thin for its own name gets one line of height.
 - **Don't** add shadows, badges or decoration to the paper.
 - **Don't** use color as the only sign of anything.

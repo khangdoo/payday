@@ -17,7 +17,9 @@ button { background: none; border: 0; padding: 0; text-align: inherit; cursor: p
   --copy: #ffd23f; --copy-ink: #14202b; --copy-soft: #4a3f10;
   --focus: #14202b; --on-focus: #ffffff;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --row: 48px; --gap: 16px;
+  --row: 48px; --gap: 16px; --top: 20px;
+  --holes-top: radial-gradient(circle at 5px 0, transparent 2.6px, #000 3px) 0 0 / 10px 51% repeat-x;
+  --holes-bottom: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 100% / 10px 51% repeat-x;
 }
 @media (prefers-color-scheme: dark) {
   :root { --ground: #0e161d; --paper: #24333f; --share-fill: #33495a; --ink: #edf3f7; --soft: #b3c2cd; --copy: #f5c62e; --focus: #ffffff; --on-focus: #14202b; }
@@ -31,7 +33,7 @@ button { background: none; border: 0; padding: 0; text-align: inherit; cursor: p
   padding: max(var(--gap), env(safe-area-inset-top)) 16px max(var(--gap), env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  overflow: clip;
   color: var(--ink);
   font-family: "Archivo", sans-serif;
   font-variant-numeric: tabular-nums;
@@ -75,27 +77,57 @@ h1:focus { outline: none; }
 
 .last {
   flex: 1 0 auto; display: flex; flex-direction: column;
-  padding: 24px 18px 8px;
-  background: var(--copy); color: var(--copy-ink); border-radius: 0 0 6px 6px;
-  -webkit-mask: radial-gradient(circle at 5px 0, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; mask: radial-gradient(circle at 5px 0, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x;
+  padding: var(--top) 18px 8px;
+  background: var(--copy); color: var(--copy-ink); border-radius: 6px;
   --focus: #14202b; --on-focus: #ffffff;
-  transition: transform 260ms var(--ease-out);
 }
-/* A new piece starts attached and comes away, so the gap reads as a tear. */
-@starting-style { .last.torn { transform: translateY(-10px); } }
+/* With the bills showing above it, the answer has the torn edge they left. */
+[data-bills] .last { border-radius: 0 0 6px 6px; -webkit-mask: var(--holes-top), linear-gradient(#000 0 0) 0 100% / 100% 50% no-repeat; mask: var(--holes-top), linear-gradient(#000 0 0) 0 100% / 100% 50% no-repeat; }
+
+/* ---------- The slip ---------- */
+
+.from > p { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 48px; font-weight: 500; }
+.from > p .quiet { flex: none; padding: 8px 0 8px 16px; text-align: right; }
+.from .paper { margin-bottom: 10px; }
+[data-moving]:not([data-ready]) .from button { visibility: hidden; }
+
+/* The paycheck and the answer share one place, so one can become the other. */
+.tear { flex: 1 0 auto; position: relative; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+.tear > .last { grid-area: 1 / 1 / 3 / 2; position: relative; z-index: 2; }
+.tear > .gone { z-index: 4; will-change: transform; }
+
+.sheet { grid-area: 1 / 1; position: relative; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline: none; }
+.sheet:active { cursor: grabbing; }
+.bit { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 18px; line-height: 1.25; background: var(--paper); transform-origin: 50% 0; will-change: transform; -webkit-mask: var(--holes-top), var(--holes-bottom); mask: var(--holes-top), var(--holes-bottom); }
+.bit.first { border-radius: 6px 6px 0 0; -webkit-mask: var(--holes-bottom), linear-gradient(#000 0 0) 0 0 / 100% 50% no-repeat; mask: var(--holes-bottom), linear-gradient(#000 0 0) 0 0 / 100% 50% no-repeat; }
+.bit .name { min-width: 0; }
+
+/* The number is one number from the first moment to the last. */
+.count { grid-area: 1 / 1; position: relative; z-index: 3; align-self: start; padding: var(--top) 18px 0; pointer-events: none; font-size: min(1.625rem, 13vw); font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
+.lead { display: grid; }
+.lead > * { grid-area: 1 / 1; }
+.count .big { width: max-content; text-decoration: none; transform-origin: 0 80%; transition: none; will-change: transform; }
+[data-step]:not([data-moving]) .count { visibility: hidden; }
+[data-moving] .last :is(h1 > .words:first-child, .big) { visibility: hidden; }
+
+.guide { grid-area: 2 / 1; min-height: 72px; padding-top: 8px; text-align: center; }
+.guide .hint { font-weight: 600; }
+.guide button { min-height: 44px; padding: 8px 16px; font-weight: 500; text-align: center; text-decoration: underline; text-underline-offset: 0.2em; }
+
+/* ---------- Words and numbers ---------- */
 
 /* The vw limits stop long words from splitting at the largest text sizes. */
-h1 { font-size: min(1.625rem, 13vw); font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
+h1 { font-size: min(1.625rem, 13vw); font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; text-wrap: balance; }
 .words { display: block; }
 .big, .field { font-weight: 800; line-height: 0.95; letter-spacing: -0.04em; }
 /* As big as fits: longer amounts get smaller digits, never a second line. */
-.big { display: block; margin: 2px 0 6px -0.04em; font-size: min(var(--answer, 7.5rem), 31vw, 132vw / var(--digits)); white-space: nowrap; text-decoration-thickness: 5px; text-underline-offset: 0.1em; transition: transform 140ms var(--ease-out); transform-origin: left; }
+.big { display: block; margin: 2px 0 6px -0.04em; font-size: min(var(--answer, 7.5rem), 31vw, min(132vw, 39rem) / var(--digits)); white-space: nowrap; text-decoration-thickness: 5px; text-underline-offset: 0.1em; transition: transform 140ms var(--ease-out); transform-origin: left; }
 .big:active { transform: scale(0.97); }
 .why, .note { margin-top: 8px; }
 .last :is(.why, .note) { color: var(--copy-soft); }
 .rest { margin-top: 6px; font-weight: 650; }
 .last .explain p { padding-top: 8px; font-weight: 550; }
-.result { font-size: min(2.25rem, 13vw); }
+.result { font-size: min(3.25rem, 13vw); font-weight: 800; line-height: 1.05; letter-spacing: -0.025em; }
 .bottom { margin-top: auto; padding-top: 16px; }
 .bank { margin-bottom: 8px; font-size: 0.9375rem; font-weight: 600; }
 
@@ -130,8 +162,9 @@ form .actions { margin-top: 20px; }
 
 /* Tighter spacing keeps every button in view. Nothing drops below 44px. */
 @media (max-height: 760px) {
-  :root { --row: 44px; --gap: 8px; --answer: 5.75rem; }
-  .last { padding: 14px 18px 2px; }
+  :root { --row: 44px; --gap: 8px; --top: 14px; --answer: 5.75rem; }
+  .last { padding-bottom: 2px; }
+  .guide { min-height: 64px; padding-top: 4px; }
   .bottom { padding-top: 8px; }
   .bank { font-size: 0.875rem; }
   .primary { min-height: 52px; }

@@ -1,6 +1,8 @@
-// Draws the slip. The paycheck is a piece of paper. The shading on each piece
-// is its true share of the paycheck, and the last piece is the instruction.
+// Draws each step. The paycheck is a piece of paper. Bills drop off it, and the
+// last piece is the instruction. slip.js does the moving.
 import { createFlow } from './payday-flow.js';
+import { formatMoney } from './money.js';
+import { startSlip, dropAway } from './slip.js';
 import { state, today } from './sample.js';
 
 const flow = createFlow(state, today);
@@ -14,9 +16,10 @@ const safe = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 const math = (key, content) => `<div class="explain" id="math-${key}"><div>${content}</div></div>`;
 const toggle = (key) => `data-math aria-expanded="false" aria-controls="math-${key}"`;
 
+const label = ({ name, note, amount }) =>
+  `<span class="name">${safe(name)}${note ? ` <small>${safe(note)}</small>` : ''}</span><span class="amount">${amount}</span>`;
+
 function piece({ key, name, note, amount, share, math: words, lines }) {
-  const label = ({ name, note, amount }) =>
-    `<span class="name">${safe(name)}${note ? ` <small>${safe(note)}</small>` : ''}</span><span class="amount">${amount}</span>`;
   const inside = lines
     ? `<ul class="lines">${lines.map((line) => `<li>${label(line)}</li>`).join('')}</ul>`
     : `<p>${safe(words)}</p>`;
@@ -40,6 +43,24 @@ function paper({ step, paycheck, pieces, canChangePaycheck }) {
     </section>`;
 }
 
+// The line above the slip. It opens the full list, where every amount shows its math.
+const from = (v, list = true) => `
+    <div class="from">
+      <p><span>Paycheck ${v.paycheck.amount}${v.held ? ` + ${v.held} held` : ''}</span>
+        ${list ? `<button class="quiet" ${toggle('bills')} data-bills-button>Show bills</button>` : ''}</p>
+      ${list ? math('bills', paper(v)) : ''}
+    </div>`;
+
+// The whole paycheck, drawn once and then moved by slip.js. The first bill to go
+// is at the bottom.
+const sheet = ({ slip }) => slip ? `
+      <div class="sheet" role="group" tabindex="-1" aria-label="Your paycheck, with your bills coming out of it">
+        <div class="bit first"></div>
+        <ul>${slip.bills.map((bill) => `<li class="bit">${label({ ...bill, amount: formatMoney(bill.amount) })}</li>`).join('')}</ul>
+      </div>
+      <div class="count" aria-hidden="true"><span class="lead"><span>What’s left</span><span>Move</span></span><span class="big"></span></div>
+      <div class="guide"><p class="hint">Drag up to go back</p><button type="button" data-finish>Skip to the answer</button></div>` : '';
+
 function moneyField(label, value) {
   return `<span class="field"><span aria-hidden="true">$</span><input name="amount" inputmode="decimal" autocomplete="off"
     enterkeyhint="done" aria-label="${label}, in dollars" aria-describedby="note" value="${value}"></span>`;
@@ -61,7 +82,7 @@ const screens = {
       </div>
     </form>`,
 
-  ask: (v) => `${paper(v)}
+  ask: (v) => `${from(v)}<div class="tear">${sheet(v)}
     <section class="last" aria-label="What to do next">
       <h1 tabindex="-1"><span class="words">Move</span>
         <button class="big" ${toggle('left')} style="--digits:${v.move.amount.length}">${v.move.amount}</button>
@@ -76,10 +97,10 @@ const screens = {
           <div class="others">${button('change', 'Change amount')}${button('skip', 'Skip')}${v.canUndo ? button('undo', 'Undo') : ''}</div>
         </div>
       </div>
-    </section>`,
+    </section></div>`,
 
-  // Only the top of the slip stays, so the keyboard never covers the button.
-  edit: (v) => `${paper({ ...v, pieces: [] })}
+  // No list of bills here, so the keyboard never covers the button.
+  edit: (v) => `${from(v, false)}<div class="tear">
     <form class="last" data-submit="enterAmount" aria-label="Change the amount" novalidate>
       <h1 tabindex="-1"><span class="words">Move</span>${moneyField('Amount to move', v.move.cents / 100)}
         <span class="words">to ${safe(v.move.place)}</span></h1>
@@ -88,52 +109,62 @@ const screens = {
         <button class="primary">Use this amount</button>
         <div class="others">${button('cancel', 'Cancel')}</div>
       </div>
-    </form>`,
+    </form></div>`,
 
-  message: (v) => `${paper(v)}
+  message: (v) => `${from(v)}<div class="tear">${sheet(v)}
     <section class="last" aria-label="What to do next">
       <h1 class="result" tabindex="-1">${safe(v.message.title)}</h1>
       <p class="why">${safe(v.message.text)}</p>
       <div class="bottom actions">${v.canUndo ? button('undo', 'Undo') : button('changePaycheck', 'Change paycheck')}</div>
-    </section>`,
+    </section></div>`,
 };
 
-function draw() {
-  const v = flow.view();
-  root.dataset.step = v.step;
-  root.innerHTML = (screens[v.step] ?? screens.message)(v);
-}
+const DOUBLE_TAP = 500;
+let shownAt = -Infinity;
+let stopSlip = () => {};
+let played = false; // the slip plays in full once per payday
 
 // Draws the next step, then puts focus where it helps: in the field if there is
-// one, otherwise on the heading, so a screen reader says what changed. `torn`
-// means a new piece just came off the paycheck, so it moves away from the paper.
-let shownAt = -Infinity;
-function show({ focus, torn } = {}) {
-  draw();
-  if (torn) root.querySelector('.last')?.classList.add('torn');
+// one, otherwise on the heading, so a screen reader says what changed.
+function show({ focus, dropped } = {}) {
+  stopSlip();
+  stopSlip = () => {};
+  const old = dropped && root.querySelector('.last');
+  const v = flow.view();
+  root.dataset.step = v.step;
+  for (const name of ['data-moving', 'data-ready', 'data-bills']) root.removeAttribute(name);
+  root.innerHTML = (screens[v.step] ?? screens.message)(v);
   shownAt = performance.now();
   scrollTo(0, 0);
-  const field = root.querySelector('input');
-  (focus ? root.querySelector(focus) : field ?? root.querySelector('h1')).focus();
-  if (!focus) field?.select();
+  if (old) dropAway(old, root.querySelector('.tear'));
+
+  const answered = () => {
+    const field = root.querySelector('input');
+    (focus ? root.querySelector(focus) : field ?? root.querySelector('h1')).focus({ preventScroll: true });
+    if (!focus) field?.select();
+  };
+  if (!v.slip || v.step === 'edit') return answered();
+  const play = !played;
+  played = true;
+  if (play) root.querySelector('.sheet').focus({ preventScroll: true });
+  // The next button lands under a thumb that may be tapping to skip.
+  stopSlip = startSlip(root, v.slip, { play, onReady: () => { shownAt = performance.now(); answered(); } });
 }
 
 // ---------- Taps and typing ----------
 
 // The next button often lands under the same thumb. The second half of a double
 // tap must not answer a step nobody has read yet. (Keyboard clicks have detail 0.)
-const DOUBLE_TAP = 500;
-
 root.addEventListener('click', (event) => {
   if (event.detail && performance.now() - shownAt < DOUBLE_TAP) return event.preventDefault();
 
   const action = event.target.closest('[data-do]')?.dataset.do;
   if (action === 'useUsual') {
     flow.enterPaycheck(flow.view().usualText);
-    show({ torn: true });
+    show();
   } else if (action) {
     flow[action]();
-    show({ focus: action === 'cancel' && '[data-do="change"]', torn: action === 'moved' || action === 'skip' });
+    show({ focus: action === 'cancel' && '[data-do="change"]', dropped: action === 'moved' });
   }
 
   const number = event.target.closest('[data-math]');
@@ -141,6 +172,10 @@ root.addEventListener('click', (event) => {
   const open = number.getAttribute('aria-expanded') !== 'true';
   number.setAttribute('aria-expanded', open);
   document.getElementById(number.getAttribute('aria-controls')).toggleAttribute('data-open', open);
+  if (number.matches('[data-bills-button]')) {
+    number.textContent = open ? 'Hide bills' : 'Show bills';
+    root.toggleAttribute('data-bills', open);
+  }
 });
 
 root.addEventListener('submit', (event) => {
@@ -148,7 +183,7 @@ root.addEventListener('submit', (event) => {
   const input = event.target.elements.amount;
   const action = event.target.dataset.submit;
   const error = flow[action](input.value);
-  if (!error) return show({ torn: action === 'enterPaycheck' });
+  if (!error) return show();
   const note = event.target.querySelector('.note');
   note.dataset.hint ??= note.textContent;
   note.textContent = error;
@@ -167,4 +202,4 @@ root.addEventListener('input', (event) => {
   event.target.removeAttribute('aria-invalid');
 });
 
-draw();
+root.innerHTML = screens.enter(flow.view());

@@ -156,3 +156,23 @@ describe('the pieces of the slip', () => {
     assert.equal(pieces[1].lines.length, 7);
   });
 });
+
+describe('the slip animation', () => {
+  test('its bills and what is left add up to the total', () => {
+    for (const pay of ['1180', '1400', '3000', '9000.37']) {
+      const { slip } = start(pay).view();
+      assert.equal(slip.bills.reduce((t, b) => t + b.amount, 0) + slip.left, slip.total, pay);
+    }
+  });
+  test('counts money held from last payday', () => {
+    const { slip, held } = start('1400', { held: 9_000 }).view();
+    assert.equal(slip.total, 149_000);
+    assert.equal(held, '$90');
+  });
+  test('has nothing to play when money is short or a move is done', () => {
+    assert.equal(start('900').view().slip, null);
+    const flow = start('1400');
+    flow.moved();
+    assert.equal(flow.view().slip, null);
+  });
+});
