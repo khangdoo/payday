@@ -41,9 +41,9 @@ export function planScreen(app) {
         const target = targetFor(state, p);
         return row('priorities', { name: p.name, amount: p.kind === 'debt' ? `${state.highInterestRate}% and up` : target === null ? 'No limit' : formatMoney(Math.round(target / 100) * 100) });
       }).join(''))}
-      <div class="others">${button('remind', 'Remind me on payday')}${button('go', 'Save, bring back or delete my data', 'quiet', 'data-to="data"')}</div>
+      <div class="others">${button('remind', 'Remind me on payday')}${button('howTo', 'How Next Dollar works')}${button('go', 'Save, bring back or delete my data', 'quiet', 'data-to="data"')}</div>
       <p class="fine">Next Dollar is for learning, not financial advice. Everything stays on this device.</p>`,
-    do: { remind: (pressed) => remind(app, pressed) },
+    do: { remind: (pressed) => remind(app, pressed), howTo: () => app.go('tour', { again: true }) },
   };
 }
 

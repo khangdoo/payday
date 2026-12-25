@@ -126,7 +126,8 @@ The owner asked for a more beautiful look on 2026-12-24. Before that, the paper 
 - **Goal card on home:** the goal, its bar and one line: what this payday added, or how many steps are left until investing. It opens Progress, which has the rest. Only real dollars: no streaks, badges or confetti.
 - **The road to investing:** one short piece for each goal, in the person's order. Solid is done, outlined is now, pale is ahead. On Progress and Profile.
 - **Spending:** the total, then each category with a thin bar showing its share. Neutral words only ("$12 more than the month before"), never good or bad.
-- **The intro:** a made-up paycheck sorts itself once, with the first question right under it, so it never costs a tap.
+- **The walkthrough:** four pages, one idea each, told with one made-up paycheck, then a page that asks a name. Swipe or tap. Skip is always there, and My plan can play it again. Each picture plays once.
+- **Asking a name:** at the end of the walkthrough, or once on home. "Not now" is remembered.
 - **The two weeks:** the same sheet and the same number in the same place. The line drops at each bill as a row of tear dots. The words under the number always add up to it.
 - **Outline button:** an action that's available but not needed right now, like "I got paid" on home.
 - **Unpaid bills:** what a check couldn't reach stays on home and comes first next payday, until the person says it's paid.

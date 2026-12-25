@@ -2,7 +2,7 @@
 // Each screen is a function that returns { step, html, after, do, submit }:
 //   html    what to draw          after   what to start once it's drawn
 //   do      what each button does  submit  what each form does
-import { load, save, erase } from './store.js';
+import { load, save, erase, loadSetup } from './store.js';
 import { comingPayday } from './money.js';
 import { createFlow } from './payday-flow.js';
 import { paydayScreen } from './payday-screen.js';
@@ -11,13 +11,14 @@ import { progressScreen } from './progress-screen.js';
 import { surpriseScreen } from './surprise-screen.js';
 import { spendingScreen } from './spending-screen.js';
 import { profileScreen, learnScreen } from './profile-screen.js';
+import { tourScreen } from './tour-screen.js';
 import { setupScreen } from './setup-screen.js';
 import { planScreen, editScreen, dataScreen, brokenScreen } from './plan-screen.js';
 
 const root = document.querySelector('main');
 const screens = {
   home: homeScreen, days: daysScreen, food: foodScreen, payday: paydayScreen, progress: progressScreen, surprise: surpriseScreen,
-  setup: setupScreen, plan: planScreen, edit: editScreen, data: dataScreen, broken: brokenScreen,
+  tour: tourScreen, setup: setupScreen, plan: planScreen, edit: editScreen, data: dataScreen, broken: brokenScreen,
   spending: spendingScreen, profile: profileScreen, learn: learnScreen,
 };
 
@@ -73,7 +74,7 @@ export const app = {
   home(options) {
     if (outdated) return location.reload();
     if (app.broken !== undefined) return app.go('broken', {}, options);
-    if (!app.data) return app.go('setup', {}, options);
+    if (!app.data) return app.go(loadSetup() ? 'setup' : 'tour', {}, options);
     const { period, flow, again } = app.data;
     if (flow || again || !period || period.nextPayday <= app.today) return app.go('payday', {}, options);
     app.go('home', { note: options?.note, grow: options?.grow }, options);
@@ -81,7 +82,7 @@ export const app = {
 
   go(next, nextParams = {}, options = {}) {
     // The phone's back button goes home from any screen.
-    const top = ['home', 'payday', 'setup', 'broken'].includes(next) && !nextParams.early;
+    const top = ['home', 'payday', 'setup', 'tour', 'broken'].includes(next) && !nextParams.early && !nextParams.again;
     if (!options.fromBack) history[top || history.state?.inner ? 'replaceState' : 'pushState']({ inner: !top }, '');
     [name, params] = [next, nextParams];
     app.draw(options);

@@ -28,18 +28,13 @@ const stateFor = (app, food = 0, per = 'payday') => newState({
   usualPaycheck: draft.paycheck, foodAndGas: food, foodPer: per, schedule: draft.schedule, bills: [...draft.bills, ...(draft.other ? [guessBill(draft.other)] : [])],
 });
 
-// What the app does, shown instead of explained: one made-up check, sorted. The
-// first question is right under it, so the intro never costs a tap.
-const EXAMPLE = [['Rent', 60000], ['Phone', 5000], ['Food and gas', 25000]];
-const intro = () => {
-  const pay = 120000, left = EXAMPLE.reduce((sum, [, cents]) => sum - cents, pay);
-  return `<section class="intro"><h1 tabindex="-1">Know what to do with your next dollar</h1>
-    <p>Bills first, then savings, then investing. One clear step every payday.</p>
-    <div class="demo" role="img" aria-label="An example. From a ${formatMoney(pay)} check, ${EXAMPLE.map(([name, cents]) => `${name} takes ${formatMoney(cents)}`).join(', ')}. The answer: move ${formatMoney(left)} to savings.">
-      <div class="demo-slip"><p><span>Example paycheck</span><b>${formatMoney(pay)}</b></p>${EXAMPLE.map(([name, cents]) => `<p><span>${name}</span><b>−${formatMoney(cents)}</b></p>`).join('')}</div>
-      <div class="demo-answer"><span>Move</span><b>${formatMoney(left)}</b><span>to savings</span></div>
-    </div></section>`;
-};
+// Starts the questions, from the walkthrough. Saving the draft means someone who
+// comes back later lands on the questions, not on the walkthrough again.
+export function beginSetup(app, { name = '', asked = false } = {}) {
+  draft = { ...fresh(), names: [], profile: name ? { name } : null, asked };
+  saveSetup(draft);
+  app.go('setup');
+}
 
 export function setupScreen(app) {
   const show = (step, options) => {
@@ -57,8 +52,8 @@ export function setupScreen(app) {
 
   const steps = {
     paycheck: () => ({
-      html: `${topLine('Next Dollar')}${intro()}<form class="paper entry" data-submit="paycheck" novalidate>
-        <h2 class="ask-first">How much is this paycheck?</h2>
+      html: `${topLine(draft.profile ? `Hi, ${safe(draft.profile.name)}` : 'Next Dollar')}<form class="paper entry" data-submit="paycheck" novalidate>
+        <h1 tabindex="-1">How much is this paycheck?</h1>
         <div data-first>${moneyField('Paycheck', draft.paycheck)}</div>
         <p class="note" id="note" aria-live="polite">A few quick questions, then you’ll know what to do with it.</p>
         <div class="actions"><button class="primary">Next</button></div></form>
@@ -130,7 +125,7 @@ export function setupScreen(app) {
 
   const finish = (food, per) => {
     const { paycheck, nextPayday } = draft;
-    app.start({ version: 1, state: stateFor(app, food, per), period: null, flow: null, undo: null });
+    app.start({ version: 1, state: stateFor(app, food, per), period: null, flow: null, undo: null, profile: draft.profile ?? null, asked: Boolean(draft.asked) });
     const flow = app.payday();
     flow.setNextPayday(nextPayday);
     flow.enterPaycheck(String(paycheck / 100));

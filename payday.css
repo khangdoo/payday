@@ -403,19 +403,48 @@ h2.first { margin-top: 0; }
 .learn dt { font-weight: 700; }
 .learn dd { margin: 2px 0 0; color: var(--soft); }
 
-/* ---------- The intro ---------- */
+/* ---------- The walkthrough ---------- */
 
-.intro { padding: 4px 2px 20px; }
-.intro h1 { font-size: min(2.125rem, 13vw); font-weight: 750; line-height: 1.08; letter-spacing: -0.02em; }
-.intro > p { margin-top: 10px; color: var(--on-ground); font-size: 1.0625rem; text-wrap: pretty; }
-.demo { width: min(100%, 19rem); margin: 20px auto 0; filter: var(--lift-whole); }
+.demo { width: min(100%, 19rem); margin: 0 auto; filter: var(--lift-whole); }
 .demo-slip { padding: 6px 0 4px; background: var(--paper); border-radius: 16px 16px 0 0; -webkit-mask: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; mask: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; }
 .demo-slip p { display: flex; justify-content: space-between; gap: 12px; padding: 5px 16px; font-size: 0.9375rem; color: var(--soft); }
 .demo-slip p:first-child { color: var(--ink); font-weight: 650; }
 .demo-slip b { font-weight: 650; white-space: nowrap; }
 .demo-answer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 14px 16px; background: linear-gradient(var(--copy-top), var(--copy)); color: var(--copy-ink); border-radius: 0 0 16px 16px; font-weight: 650; }
 .demo-answer b { font-size: 2.25rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
-.ask-first { margin: 0; font-size: min(1.375rem, 12vw); line-height: 1.2; }
+
+.tour { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.track-pages { flex: 1; display: flex; margin: 0 -16px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.track-pages::-webkit-scrollbar { display: none; }
+.tour-page { flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; padding: 8px 18px 16px; scroll-snap-align: start; scroll-snap-stop: always; }
+.tour-page h1 { font-size: min(2.125rem, 12vw); font-weight: 750; line-height: 1.08; letter-spacing: -0.02em; text-wrap: balance; }
+.tour-page > p { margin-top: 12px; color: var(--on-ground); font-size: 1.0625rem; text-wrap: pretty; }
+.tour-page > .day { flex: none; margin-top: 24px; padding-bottom: 22px; }
+.tour-page > .day .line { margin-top: 0; }
+.tour-page:not(:has(.art)) { padding-top: 40px; }
+.art { flex: 1; display: grid; align-items: center; grid-template-columns: minmax(0, 1fr); min-height: 17rem; padding: 12px 0 28px; }
+.tick { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; }
+.tour-steps { display: grid; gap: 14px; }
+.tour-steps p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 76px; padding: 14px 18px; border-radius: var(--round); background: var(--paper); box-shadow: var(--lift); font-weight: 650; }
+.tour-steps b { margin-left: auto; font-size: 1.75rem; font-weight: 800; letter-spacing: -0.03em; }
+.tour-steps .answer { background: linear-gradient(var(--copy-top), var(--copy)); color: var(--copy-ink); }
+.tour-card { padding: 22px 20px; border-radius: var(--round); background: var(--paper); box-shadow: var(--lift); font-weight: 650; }
+.tour-big { display: block; margin: 2px 0 6px; font-size: min(5.5rem, 26vw); font-weight: 800; line-height: 1; letter-spacing: -0.05em; }
+.tour-card .aside { display: flex; align-items: center; gap: 8px; margin-top: 18px; color: var(--soft); font-weight: 500; }
+.stairs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.stairs li { display: flex; align-items: center; min-height: 52px; padding: 8px 16px; border-radius: 14px; background: var(--paper); box-shadow: var(--lift); font-weight: 650; }
+/* The first step is at the bottom, so the way to investing goes up. */
+.stairs li:nth-child(1) { order: 4; margin-right: 45%; --i: 0; } .stairs li:nth-child(2) { order: 3; margin-right: 30%; }
+.stairs li:nth-child(3) { order: 2; margin-right: 15%; } .stairs li:nth-child(4) { order: 1; background: linear-gradient(var(--copy-top), var(--copy)); color: var(--copy-ink); }
+.tour-dots { display: flex; justify-content: center; gap: 8px; padding: 8px 0 16px; }
+.tour-dots i { width: 8px; height: 8px; border-radius: 4px; background: var(--ink); opacity: 0.25; transition: opacity 200ms, transform 200ms var(--ease-out); }
+.tour-dots .now { opacity: 1; transform: scale(1.35); }
+.tour-foot { display: flex; gap: 8px; }
+.tour-foot .primary { flex: 1; background: var(--ink); color: var(--paper); }
+.tour-foot .quiet { flex: 0 0 auto; padding-inline: 16px; }
+.tour-back[hidden] { display: none; }
+@media (max-height: 700px) { .art { min-height: 14rem; padding-block: 4px 16px; } .stairs li { min-height: 44px; } }
+.ask-name .tell { margin-bottom: -8px; }
 
 /* ---------- Motion ---------- */
 
@@ -434,8 +463,12 @@ h2.first { margin-top: 0; }
 /* Scaling lifts the face above the input, which would swallow the tap. */
 .picks input, .segments input { z-index: 1; }
 .primary, .quiet, .outline { -webkit-user-select: none; user-select: none; }
-/* The example sorts itself once: each cost lands, then the answer. */
-[data-step=setup-paycheck]:not([data-enter]) .demo-slip p { animation: rise 320ms var(--ease-out) calc(var(--i, 0) * 130ms + 150ms) backwards; }
-.demo-slip p:nth-child(2) { --i: 1; } .demo-slip p:nth-child(3) { --i: 2; } .demo-slip p:nth-child(4) { --i: 3; }
-[data-step=setup-paycheck]:not([data-enter]) .demo-answer { animation: rise 420ms var(--ease-out) 720ms backwards; }
+/* Each page of the walkthrough plays once, when it's reached. */
+@media (prefers-reduced-motion: no-preference) {
+  .tour-page:not([data-seen]) .art :is(.demo-slip p, .demo-answer, .tour-steps p, .tour-card, .stairs li) { opacity: 0; }
+  .tour-page[data-seen] .art :is(.demo-slip p, .demo-answer, .tour-steps p, .tour-card, .stairs li) { animation: rise 360ms var(--ease-out) calc(var(--i, 0) * 130ms + 100ms) backwards; }
+  .tour-page[data-seen] .tick path { animation: draw 260ms var(--ease-out) calc(var(--i, 0) * 130ms + 380ms) backwards; }
+}
+@keyframes draw { from { stroke-dashoffset: 24; } }
+.art :nth-child(2) { --i: 1; } .art :nth-child(3) { --i: 2; } .art :nth-child(4) { --i: 3; } .art .demo-answer { --i: 5; } .tour-steps .answer { --i: 4; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }

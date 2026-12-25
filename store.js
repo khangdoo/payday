@@ -12,7 +12,7 @@
 //   came    { since, moved }, everything moved toward goals so far
 //   again   { paycheck, until, food }, a payday to work out again after a plan change
 //   lower   a check smaller than usual, so home can offer to plan with it
-//   profile { name }, only for saying hello
+//   profile { name }, only for saying hello; asked means home won't ask for it
 //   spending { rows, rules, no }, what came from bank files (see spending.js)
 //   undo    { label, date, data }, the way everything was one change ago
 import { checkState, dayByDay } from './money.js';
@@ -57,7 +57,7 @@ export function read(text) {
   checkState(data.state);
   if (data.period) dayByDay(data.period);
   if (data.period && !dayByDay(data.period).every((day) => Number.isSafeInteger(day.balance))) throw new Error('The amounts are damaged.');
-  return { version: VERSION, state: data.state, period: data.period ?? null, flow: data.flow ?? null, playedOn: data.playedOn ?? null, seenPlan: Boolean(data.seenPlan), reminded: Boolean(data.reminded), gain: readGain(data.gain), came: cents(data.came?.moved) && isDay(data.came.since) ? { since: data.came.since, moved: data.came.moved } : null, again: data.again ?? null, lower: data.lower ?? null, profile: typeof data.profile?.name === 'string' && data.profile.name.trim() ? { name: data.profile.name.slice(0, 40) } : null, spending: readSpending(data.spending), undo: data.undo ?? null };
+  return { version: VERSION, state: data.state, period: data.period ?? null, flow: data.flow ?? null, playedOn: data.playedOn ?? null, seenPlan: Boolean(data.seenPlan), reminded: Boolean(data.reminded), gain: readGain(data.gain), came: cents(data.came?.moved) && isDay(data.came.since) ? { since: data.came.since, moved: data.came.moved } : null, asked: Boolean(data.asked), again: data.again ?? null, lower: data.lower ?? null, profile: typeof data.profile?.name === 'string' && data.profile.name.trim() ? { name: data.profile.name.slice(0, 40) } : null, spending: readSpending(data.spending), undo: data.undo ?? null };
 }
 
 // These only fill in words on home, so a damaged one is left out, not refused.

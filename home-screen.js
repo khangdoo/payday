@@ -66,7 +66,8 @@ export function homeScreen(app, { note, grow } = {}) {
     : lower ? `<p class="why">This check was lower than your usual ${formatMoney(state.usualPaycheck)}.</p>${button('useLower', `Plan with ${formatMoney(lower)} from now on`)}`
     : '';
   // Each offer sits with the thing it's about: the reminder with payday, the plan with the goal.
-  const quietly = !owed.length && !lower;
+  const askName = !app.data.profile && !app.data.asked;
+  const quietly = !owed.length && !lower && !askName;
   const offerReminder = quietly && !app.data.reminded;
   const offerPlan = quietly && app.data.reminded && !app.data.seenPlan;
 
@@ -80,6 +81,7 @@ export function homeScreen(app, { note, grow } = {}) {
       <div class="tell">${change}${tell}</div>
       <button type="button" class="outline" data-do="paid">I got paid</button>
     </section>
+    ${askName ? `<section class="day ask-name" aria-label="Your name"><h2 class="first">What should we call you?</h2><div class="tell">${button('go', 'Add your name', 'quiet', 'data-to="profile"')}${button('noName', 'Not now')}</div></section>` : ''}
     <section class="day" aria-label="Your goal">${goal(app.data)}${offerPlan ? `<div class="tell">${button('go', 'Add savings and debts', 'quiet', 'data-to="plan"')}</div>` : ''}</section>
     <div class="whole"><section class="paper stub" aria-label="Bills still to come">
       ${rows.length ? `<h2>Bills until ${until}</h2><ul>${rows.map((bill) => `<li class="piece"><button type="button" data-do="day" data-day="${bill.i}">${label({ ...bill, amount: formatMoney(bill.amount) })}</button></li>`).join('')}</ul>`
@@ -100,6 +102,7 @@ export function homeScreen(app, { note, grow } = {}) {
       day: (pressed) => app.go('days', { day: Number(pressed.dataset.day) }),
       paid: () => app.go('payday', { early: true }),
       remind: (pressed) => remind(app, pressed),
+      noName: () => { app.change({ asked: true }, null); app.home(); },
       useLower: () => { app.change({ state: { ...state, usualPaycheck: lower }, lower: null }, 'Undo change'); app.flow = null; app.home({ note: `Later bills are now planned with ${formatMoney(lower)} checks.` }); },
       paidRest: (pressed) => {
         const bill = owed.find((b) => String(b.id) === pressed.dataset.id);
