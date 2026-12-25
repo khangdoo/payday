@@ -3,6 +3,7 @@
 // a line under it follows that money to the next payday.
 import { formatMoney, foodLeft, dayByDay, daysBetween, changeFoodLeft, mostFoodLeft, parseMoney } from './money.js';
 import { big, button, label, moneyField, topLine, safe } from './parts.js';
+import { remind } from './reminder.js';
 import { longDate, monthDay, weekdayDate, shortDate, list, sentences } from './words.js';
 
 // These balances are estimates, so cents would only make them look exact.
@@ -32,7 +33,7 @@ function daysLeft(days, today) {
   if (left.length > MOST_WEEKS * 7) return '';
   const look = (day) => (day === days.at(-1) ? 'check' : day.date < today ? 'past' : day.date === today ? 'today' : '');
   return `<div class="weeks${left.length > 28 ? ' many' : ''}" data-do="days" aria-hidden="true">${[...'SMTWTFS'].map((letter) => `<b>${letter}</b>`).join('')}${left.map((day) => (day
-    ? `<i class="${look(day)}${day.bills.length && day.date >= today ? ' bill' : ''}">${Number(day.date.slice(8))}</i>` : '<i class="none"></i>')).join('')}</div>`;
+    ? `<i class="${look(day)}${day.bills.some((bill) => !bill.guess) && day.date >= today ? ' bill' : ''}">${Number(day.date.slice(8))}</i>` : '<i class="none"></i>')).join('')}</div>`;
 }
 
 export function homeScreen(app, { note } = {}) {
@@ -57,14 +58,14 @@ export function homeScreen(app, { note } = {}) {
   const coming = days.flatMap((day, i) => (day.date < app.today ? [] : day.bills.map((bill) => ({ ...bill, i, date: day.date }))));
   const shown = coming.length > MOST_BILLS ? coming.slice(0, MOST_BILLS - 1) : coming;
   const folded = coming.slice(shown.length);
-  const rows = shown.map((bill) => ({ i: bill.i, name: bill.name, note: bill.date === app.today ? 'due today' : weekdayDate(bill.date), amount: bill.amount }));
+  const rows = shown.map((bill) => ({ i: bill.i, name: bill.name, note: bill.guess ? `by ${weekdayDate(bill.date)}` : bill.date === app.today ? 'due today' : weekdayDate(bill.date), amount: bill.amount }));
   if (folded.length) rows.push({ i: folded[0].i, name: `${folded.length} more bills`, note: `by ${shortDate(folded.at(-1).date)}`, amount: folded.reduce((sum, bill) => sum + bill.amount, 0) });
 
   // One suggestion at a time, and only when it would change the advice.
   const change = button('go', period.foodAndGas ? 'Change amount' : 'Add food and gas', 'quiet', 'data-to="food"');
   const tell = owed.length ? ''
     : lower ? `<p class="why">This check was lower than your usual ${formatMoney(state.usualPaycheck)}.</p>${button('useLower', `Plan with ${formatMoney(lower)} from now on`)}`
-    : app.data.seenPlan ? '' : button('go', 'Add savings and debts', 'quiet', 'data-to="plan"');
+    : (app.data.seenPlan ? '' : button('go', 'Add savings and debts', 'quiet', 'data-to="plan"')) + (app.data.reminded ? '' : button('remind', 'Remind me on payday'));
 
   const html = `${topLine(longDate(app.today), undoButton(app))}
     <div class="whole"><section class="day" aria-label="Today">
@@ -72,7 +73,7 @@ export function homeScreen(app, { note } = {}) {
       ${note ? `<p class="rest">${safe(note)}</p>` : ''}
       ${why ? `<p class="why">${why}</p>` : ''}
       ${extra ? `<p class="rest">${extra}</p>` : ''}
-      ${owed.map((bill) => `<div class="owed"><p class="rest">${safe(bill.name)} still needs ${formatMoney(bill.amount)}. It comes first next payday.</p>${button('paidRest', 'I paid it', 'quiet', `data-id="${safe(bill.id)}"`)}</div>`).join('')}
+      ${owed.map((bill) => `<div class="owed"><p class="rest">${safe(bill.name)} ${bill.name === 'Other bills' ? 'still need' : 'still needs'} ${formatMoney(bill.amount)}. It comes first next payday.</p>${button('paidRest', 'I paid it', 'quiet', `data-id="${safe(bill.id)}"`)}</div>`).join('')}
       <div class="tell">${change}${tell}</div>
       ${daysLeft(days, app.today)}
       <div class="bottom actions"><button type="button" class="outline" data-do="paid">I got paid</button>${nav()}</div>
@@ -89,6 +90,7 @@ export function homeScreen(app, { note } = {}) {
       days: () => app.go('days'),
       day: (pressed) => app.go('days', { day: Number(pressed.dataset.day) }),
       paid: () => app.go('payday', { early: true }),
+      remind: (pressed) => remind(app, pressed),
       useLower: () => { app.change({ state: { ...state, usualPaycheck: lower }, lower: null }, 'Undo change'); app.flow = null; app.home({ note: `Later bills are now planned with ${formatMoney(lower)} checks.` }); },
       paidRest: (pressed) => {
         const bill = owed.find((b) => String(b.id) === pressed.dataset.id);
@@ -170,7 +172,7 @@ export function daysScreen(app, { period = app.data.period, day }) {
     return parts.length ? `That’s ${list(parts)}.` : 'Everything this check was for is done.';
   };
   const story = ({ date, bills }, i) => sentences(
-    bills.length && `${list(bills.map((bill) => `${bill.name} (${formatMoney(bill.amount)})`))} ${bills.length === 1 ? 'goes' : 'go'} out.`,
+    bills.length && `${list(bills.map((bill) => `${bill.name} (${formatMoney(bill.amount)})`))} ${bills.length === 1 && !bills[0].guess ? 'goes' : 'go'} out.`,
     i === last ? 'This is before your next check.' : '',
     madeOf(i),
   );
@@ -184,7 +186,7 @@ export function daysScreen(app, { period = app.data.period, day }) {
       <div class="chart"><svg aria-hidden="true"></svg>
         <input type="range" min="0" max="${last}" value="${at}" aria-label="Day" aria-valuetext=""></div>
       <p class="ends" aria-hidden="true"><span>${shortDate(days[0].date)}</span><span>${shortDate(days[last].date)}</span></p>
-      <ul class="due">${dueOn.map((bill) => `<li class="piece"><button type="button" data-do="day" data-day="${bill.i}">${label({ name: bill.name, note: weekdayDate(bill.due), amount: formatMoney(bill.amount) })}</button></li>`).join('')}</ul>
+      <ul class="due">${dueOn.map((bill) => `<li class="piece"><button type="button" data-do="day" data-day="${bill.i}">${label({ name: bill.name, note: `${bill.guess ? 'by ' : ''}${weekdayDate(bill.due)}`, amount: formatMoney(bill.amount) })}</button></li>`).join('')}</ul>
       <p class="fine">Food and gas is spread evenly, so your real balance will differ a little.</p>
     </section>`;
 

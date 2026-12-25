@@ -119,6 +119,8 @@ The owner asked for a more beautiful look on 2026-12-24. Before that, the paper 
 - **Home (the number):** what's left of the slip. The number is on the paper, and the bills this check still has to pay hang below it, attached by perforations. More than three fold into one row.
 - **Days left (home):** a calendar page from this week to payday. A day that has passed is punched out of the paper, today has a ring, bill days are solid, and payday has a dotted ring. Tapping it opens the day by day view. Screen readers skip it, because the number, date and bills already say the same thing.
 - **Adding a bill in setup:** tap a common name, type the amount, tap the day of the month. Tapping the day finishes it. Nobody types a common name or opens a date picker.
+- **What the app already knows** is one line with "Change" at the end, not a row of fields. The fields open only when someone asks.
+- **A guess** (other bills) always says it's a guess, and never shows as a bill day on the calendar.
 - **Goal bar:** 56px tall, on the answer and in Progress. Its length is the true share of the goal. A line of perforations marks where the goal stood before this move.
 - **The two weeks:** the same sheet and the same number in the same place. The line drops at each bill as a row of tear dots. The words under the number always add up to it.
 - **Outline button:** an action that's available but not needed right now, like "I got paid" on home.

@@ -18,6 +18,8 @@ const roughly = (cents) => formatMoney(Math.round(cents / 100) * 100);
 const ourNames = new Set(defaultPriorities().map((priority) => priority.name));
 const midSentence = (name) => (ourNames.has(name) ? name.toLowerCase() : name);
 
+const dueNote = (bill) => (bill.rest ? 'from last time' : bill.guess ? `your guess, by ${shortDate(bill.due)}` : `due ${shortDate(bill.due)}`);
+
 const MOST_PIECES = 4;
 
 // `today` is { date, nextPayday }. `saved` is an earlier snapshot() to go on from.
@@ -99,7 +101,7 @@ export function createFlow(state, today, saved) {
       check: period.start,
       total: sum(bills),
       are: bills.length
-        ? `${list(bills.map((b) => `${b.name} (${formatMoney(b.amount)}, due ${monthDay(b.due)})`))} ${one ? 'is' : 'are'} coming up.`
+        ? `${list(bills.map((b) => `${b.name} (${b.guess ? 'about ' : ''}${formatMoney(b.amount)}, ${b.guess ? 'by' : 'due'} ${monthDay(b.due)})`))} ${one && !bills[0].guess ? 'is' : 'are'} coming up.`
         : 'Food and gas for a later payday is coming up.',
     };
   }
@@ -129,8 +131,10 @@ export function createFlow(state, today, saved) {
     now.done.forEach((move, i) => extra.push({ key: `moved-${i}`, name: move.kind === 'expenses' ? 'Savings' : move.debtName ?? move.name, note: 'moved', amount: move.amount, math: 'You marked this as moved.' }));
 
     const bills = plan.bills.map((bill, i) => ({
-      key: `bill-${i}`, name: bill.name, note: bill.rest ? 'from last time' : `due ${shortDate(bill.due)}`, amount: bill.amount,
-      math: bill.rest ? 'An earlier check didn’t reach this, so it comes first. If you’ve paid it, take it off in My plan.' : bill.due === plan.nextPayday
+      key: `bill-${i}`, name: bill.name, note: dueNote(bill), amount: bill.amount,
+      math: bill.rest ? 'An earlier check didn’t reach this, so it comes first. If you’ve paid it, take it off in My plan.'
+        : bill.guess ? `Your guess is ${formatMoney(bill.monthly)} a month. This is the part until ${monthDay(bill.due)}, plus 10% in case more comes due early.`
+        : bill.due === plan.nextPayday
         ? `Due ${longDate(bill.due)}, the same day as your next payday. This check covers it.`
         : `Due ${longDate(bill.due)}, before your next payday.`,
     }));
@@ -193,7 +197,10 @@ export function createFlow(state, today, saved) {
 
   function rest() {
     const next = now.moves.moves.slice(1);
-    return next.length ? `Next, ${list(next.map((move) => `${formatMoney(move.amount)} to ${place(move)}`))}.` : '';
+    return sentences(
+      next.length && `Also move ${list(next.map((move) => `${formatMoney(move.amount)} to ${place(move)}`))}.`,
+      now.plan.bills.some((bill) => bill.guess) && 'Your other bills are a guess, so this is an estimate.',
+    );
   }
 
   function leftMath() {
@@ -260,14 +267,14 @@ export function createFlow(state, today, saved) {
   function short() {
     const { gap, fromSavings, stillShort, bills, foodShort } = now.plan.shortfall;
     const missing = bills.filter((bill) => bill.short);
-    const says = [foodShort && 'some of your food and gas', ...missing.map((bill) => (bill.rest ? bill.name : `${bill.name}, due ${monthDay(bill.due)}`))].filter(Boolean);
+    const says = [foodShort && 'some of your food and gas', ...missing.map((bill) => (bill.rest ? bill.name : bill.guess ? 'some of your other bills' : `${bill.name}, due ${monthDay(bill.due)}`))].filter(Boolean);
     return {
       gap: formatMoney(gap),
       text: `It doesn’t fully cover ${list(says)}.`,
       savings: !fromSavings ? ''
         : stillShort ? `Savings can cover ${formatMoney(fromSavings)} of it. You’d still need ${formatMoney(stillShort)}.`
         : `Savings can cover all of it and still have ${formatMoney(state.savings - fromSavings)}.`,
-      ask: fromSavings ? '' : missing.length ? `You could ask to pay ${missing[0].name} later. Many places say yes if you ask before it’s due.` : '',
+      ask: fromSavings ? '' : missing.length ? `You could ask to pay ${missing[0].guess ? 'one of them' : missing[0].name} later. Many places say yes if you ask before it’s due.` : '',
       fromSavings: fromSavings ? formatMoney(fromSavings) : '',
       math: `${formatMoney(now.plan.available)} minus ${list([
         now.plan.foodAndGas && `${formatMoney(now.plan.foodAndGas)} for food and gas`,
@@ -275,7 +282,7 @@ export function createFlow(state, today, saved) {
       ].filter(Boolean))} is ${formatMoney(gap)} short.`,
       // Soonest first, so it's clear what this check reaches.
       lines: bills.map((bill) => ({
-        name: bill.name, note: bill.rest ? 'from last time' : `due ${shortDate(bill.due)}`,
+        name: bill.name, note: dueNote(bill),
         amount: !bill.short ? 'Covered' : `${formatMoney(bill.short)} short`,
       })),
     };
@@ -289,7 +296,7 @@ export function createFlow(state, today, saved) {
     const first = bills.find((bill) => bill.short);
     return {
       title: `${formatMoney(left)} still to find`,
-      text: sentences(first ? `${first.name} is the first one to ask about. Asking before it’s due usually helps. What’s unpaid comes first next payday.` : 'Bills come after food and gas, so nothing else is due.', next),
+      text: sentences(first ? `${first.guess ? 'Your biggest bill' : first.name} is the first one to ask about. Asking before it’s due usually helps. What’s unpaid comes first next payday.` : 'Bills come after food and gas, so nothing else is due.', next),
     };
   }
 
@@ -298,7 +305,7 @@ export function createFlow(state, today, saved) {
     const { step, plan, paycheck } = now;
     const usual = state.usualPaycheck;
     if (step === 'enter') {
-      return { step, paycheck, usual: usual ? formatMoney(usual) : '', usualText: String(usual / 100), today: today.date, until: today.nextPayday, food: today.food ?? plannedFood(state, today) };
+      return { step, paycheck, usual, today: today.date, until: today.nextPayday, food: today.food ?? plannedFood(state, today) };
     }
     const move = current();
     return {
@@ -310,7 +317,7 @@ export function createFlow(state, today, saved) {
       slip: slip(),
       pieces: pieces().map((piece) => ({ ...piece, amount: (piece.sign ?? '') + formatMoney(piece.amount), lines: piece.lines?.map((l) => ({ ...l, amount: formatMoney(l.amount) })) })),
       ...(step === 'ask' || step === 'edit'
-        ? { move: { amount: formatMoney(move.amount), cents: move.amount, place: place(move), why: why(), fill: fill(), rest: rest(), math: leftMath(), most: formatMoney(mostYouCanMove(now.offer)) } }
+        ? { move: { amount: formatMoney(move.amount), cents: move.amount, place: place(move), why: why(), more: now.moves.moves.length > 1, fill: fill(), rest: rest(), math: leftMath(), most: formatMoney(mostYouCanMove(now.offer)) } }
         : step === 'short' ? { short: short() } : { message: finished() }),
     };
   }

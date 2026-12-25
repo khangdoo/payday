@@ -5,6 +5,7 @@ import { formatMoney, addDays, parseMoney, foodLeft } from './money.js';
 import { safe, math, toggle, button, label, moneyField, line, topLine } from './parts.js';
 import { startSlip, dropAway } from './slip.js';
 import { nav, undoButton } from './home-screen.js';
+import { monthDay } from './words.js';
 import { longDate } from './words.js';
 
 // ---------- Parts ----------
@@ -64,19 +65,31 @@ function alreadySet(v, app) {
   return left ? `On top of the ${formatMoney(Math.round(left / 100) * 100)} you already have for it.` : 'Change it if this time is different.';
 }
 
+// What the app already worked out, in one line. Opening it is the only way to
+// see the fields, because most paydays don't need them.
+function lasts(until, food, app) {
+  const words = food ? `${formatMoney(food)} for food and gas` : early(app) ? 'food and gas already set aside' : 'nothing for food and gas';
+  return `Lasts until ${monthDay(until)}, with ${words}`;
+}
+
 const screens = {
-  enter: (v, app) => `${topLine('Payday', early(app) ? button('home', 'Close') : undoButton(app))}
+  enter: (v, app) => {
+    // An early check is often something extra, so it isn't guessed.
+    const known = v.paycheck ?? (early(app) ? null : v.usual || null);
+    const guessed = v.paycheck === null && known;
+    return `${topLine('Payday', early(app) ? button('home', 'Close') : undoButton(app))}
     <form class="paper entry" data-submit="enterPaycheck" novalidate>
       <h1 tabindex="-1">How much is this paycheck?</h1>
-      <div data-first>${moneyField('Paycheck', v.paycheck)}</div>
-      <p class="note" id="note" aria-live="polite">Enter what landed in your account.</p>
+      <div ${guessed ? '' : 'data-first'}>${moneyField('Paycheck', known)}</div>
+      <p class="note" id="note" aria-live="polite">${guessed ? 'This is your usual. Change it if you got a different amount.' : 'Enter what landed in your account.'}</p>
+      <details class="more"><summary>${lasts(v.until, v.food, app)}. <span>Change</span></summary>
       ${line({ name: 'until', label: 'It needs to last until', type: 'date', value: v.until, min: addDays(v.today, 1), max: addDays(v.today, 92) })}
-      ${line({ name: 'food', label: 'Food and gas until then', type: 'money', value: v.food, hint: alreadySet(v, app) })}
+      ${line({ name: 'food', label: 'Food and gas until then', type: 'money', value: v.food, hint: alreadySet(v, app) })}</details>
       <div class="actions">
         <button class="primary">See what to do</button>
-        ${v.usual ? `<div class="others">${button('useUsual', `Use my usual, ${v.usual}`)}</div>` : ''}
       </div>
-    </form>${early(app) ? '' : nav()}`,
+    </form>${early(app) ? '' : nav()}`;
+  },
 
   ask: (v) => `${from(v)}<div class="tear">${sheet(v)}
     <section class="last" aria-label="What to do next">
@@ -90,8 +103,8 @@ const screens = {
       <div class="bottom">
         <p class="bank">Use your bank app. Payday can’t move money.</p>
         <div class="actions">
-          ${button('moved', 'I moved it', 'primary')}
-          <div class="others">${button('change', 'Change amount')}${button('skip', 'Skip')}${v.canUndo ? button('undo', 'Undo') : ''}</div>
+          ${button('doneAll', 'Done', 'primary')}
+          <div class="others">${button('change', 'Change amount')}${button('skip', 'Skip')}${v.move.more ? button('moved', 'Only did this one') : ''}${v.canUndo ? button('undo', 'Undo') : ''}</div>
         </div>
       </div>
     </section></div>`,
@@ -120,8 +133,8 @@ const screens = {
       ${v.short.lines.length ? `<ul class="lines covers" aria-label="Bills, soonest first">${v.short.lines.map((bill) => `<li>${label(bill)}</li>`).join('')}</ul>` : ''}
       <div class="bottom actions">
         ${v.short.fromSavings
-          ? `${button('useSavings', `I moved ${v.short.fromSavings} from savings`, 'primary')}<div class="others">${button('keepSavings', 'Leave savings alone')}${button('changePaycheck', 'Change paycheck')}</div>`
-          : `${button('keepSavings', 'Okay', 'primary')}<div class="others">${button('addSavings', 'I have savings')}${button('changePaycheck', 'Change paycheck')}</div>`}
+          ? `${button('useSavings', `Done, I moved ${v.short.fromSavings} from savings`, 'primary')}<div class="others">${button('keepSavings', 'Leave savings alone')}${button('changePaycheck', 'Change paycheck')}</div>`
+          : `${button('keepSavings', 'Done', 'primary')}<div class="others">${button('addSavings', 'I have savings')}${button('changePaycheck', 'Change paycheck')}</div>`}
       </div>
     </section></div>`,
 
@@ -145,6 +158,16 @@ export function paydayScreen(app) {
   const again = (go) => { const { now, today } = flow.snapshot(); app.flow = null; app.change({ flow: null, again: { paycheck: now.paycheck, until: today.nextPayday, food: today.food } }, null); go(); };
   const step = (action, options) => () => { flow[action](); next(options); };
 
+  function finish(note) {
+    const period = flow.period(app.data.period);
+    const { paycheck } = flow.snapshot().now;
+    const lower = paycheck > 0 && paycheck < app.data.state.usualPaycheck ? paycheck : null;
+    app.change({ state: flow.result(), period, flow: null, lower }, 'Undo payday');
+    app.flow = null;
+    app.home({ note });
+  }
+  function endShort() { const { title } = flow.view().message; finish(`${title}.${flow.result().bills.some((bill) => bill.rest) ? ' Asking before a bill is due usually helps.' : ''}`); }
+
   function after({ focus }) {
     const answered = () => app.focus(focus);
     if (!v.slip || v.step === 'edit') { answered(); return () => {}; }
@@ -161,12 +184,16 @@ export function paydayScreen(app) {
     html: (screens[v.step] ?? screens.message)(v, app),
     after,
     changed: (input) => {
+      const summary = app.root.querySelector('.more summary');
+      const say = () => { if (summary) summary.firstChild.data = `${lasts(flow.view().until, parseMoney(app.root.querySelector('[name=food]').value), app)}. `; };
+      if (input.name === 'food') return say();
       if (input.name !== 'until' || !(input.value > app.today)) return;
       // A new date can need a different amount, unless the person typed their own.
       const food = app.root.querySelector('[name=food]');
       const untouched = parseMoney(food.value) === flow.usualFood();
       flow.setNextPayday(input.value);
       if (untouched) food.value = flow.usualFood() / 100;
+      say();
     },
     submit: {
       enterPaycheck: ({ amount, until, food }) => {
@@ -180,7 +207,8 @@ export function paydayScreen(app) {
       enterAmount: ({ amount }) => flow.enterAmount(amount) ?? next(),
     },
     do: {
-      useUsual: () => { const form = app.root.querySelector('form'); form.elements.amount.value = v.usualText; form.requestSubmit(); },
+      // One Done for every move on the screen.
+      doneAll: () => { while (flow.view().step === 'ask') flow.moved(); finish(`${flow.view().message.title}.`); },
       moved: () => {
         const old = app.root.querySelector('.last');
         flow.moved();
@@ -192,19 +220,12 @@ export function paydayScreen(app) {
       change: step('change'),
       cancel: step('cancel', { focus: '[data-do="change"]' }),
       changePaycheck: step('changePaycheck'),
-      useSavings: step('useSavings'),
-      keepSavings: step('keepSavings'),
+      useSavings: () => { flow.useSavings(); endShort(); },
+      keepSavings: () => { flow.keepSavings(); endShort(); },
       days: () => app.go('days', { period: flow.period(app.data.period) }),
       plan: () => again(() => app.go('plan')),
       addSavings: () => again(() => app.go('edit', { item: 'savings' })),
-      done: () => {
-        const period = flow.period(app.data.period);
-        const { paycheck } = flow.snapshot().now;
-        const lower = paycheck > 0 && paycheck < app.data.state.usualPaycheck ? paycheck : null;
-        app.change({ state: flow.result(), period, flow: null, lower }, 'Undo payday');
-        app.flow = null;
-        app.home();
-      },
+      done: () => finish(),
     },
   };
 }

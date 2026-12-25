@@ -1,7 +1,8 @@
 // My plan: everything the app knows, and the forms that change it. Also the
 // person's data: save a copy, bring one back, or delete it all.
-import { parseMoney, formatMoney, defaultPriorities, targetFor, addDays, comingPayday, billsDue } from './money.js';
+import { parseMoney, formatMoney, defaultPriorities, targetFor, addDays, comingPayday, billsDue, guessBill } from './money.js';
 import { button, label, line, topLine, safe, FOOD_PER } from './parts.js';
+import { remind } from './reminder.js';
 import { undoButton } from './home-screen.js';
 import { exportText, read } from './store.js';
 import { monthDay, ordinal, plural } from './words.js';
@@ -19,6 +20,9 @@ const often = ({ everyDays, monthDays }) => {
 // One-time bills that have been paid don't need to be listed.
 const waiting = (state) => state.bills.filter((bill) => !bill.date || !state.billsCoveredThrough || bill.date > state.billsCoveredThrough);
 
+const guessOf = (state) => state.bills.find((bill) => bill.guess);
+const withGuess = (state, cents) => ({ ...state, bills: [...state.bills.filter((bill) => !bill.guess), ...(cents > 0 ? [guessBill(cents)] : [])] });
+
 export function planScreen(app) {
   if (!app.data.seenPlan) app.change({ seenPlan: true }, null);
   const { state } = app.data;
@@ -27,16 +31,16 @@ export function planScreen(app) {
       <h1 class="sr" tabindex="-1">My plan</h1>
       ${group('Pay', row('pay', { name: 'Usual paycheck', note: often(state.schedule), amount: formatMoney(state.usualPaycheck) })
         + row('food', { name: 'Food and gas', note: `each ${state.foodPer ?? 'payday'}`, amount: formatMoney(state.foodAndGas) }))}
-      ${group('Bills', waiting(state).map((bill) => row(`bill:${bill.id}`, { name: bill.name, note: bill.rest ? 'from last time' : bill.date ? `once, ${monthDay(bill.date)}` : `the ${ordinal(bill.dueDay)}`, amount: formatMoney(bill.amount) })).join('') + add('bill:new', 'Add a bill'))}
+      ${group('Bills', waiting(state).map((bill) => row(bill.guess ? 'other' : `bill:${bill.id}`, { name: bill.name, note: bill.guess ? 'your guess, each month' : bill.rest ? 'from last time' : bill.date ? `once, ${monthDay(bill.date)}` : `the ${ordinal(bill.dueDay)}`, amount: formatMoney(bill.amount) })).join('') + add('bill:new', 'Add a bill') + (guessOf(state) ? '' : add('other', 'Add one guess for the rest')))}
       ${group('Savings and debts', row('savings', { name: 'Savings', amount: formatMoney(state.savings) })
         + state.debts.filter((debt) => debt.balance > 0).map((debt) => row(`debt:${debt.id}`, { name: debt.name, note: `${debt.rate}% interest`, amount: formatMoney(debt.balance) })).join('') + add('debt:new', 'Add a debt'))}
       ${group('Where extra money goes, in order', state.priorities.map((p) => {
         const target = targetFor(state, p);
         return row('priorities', { name: p.name, amount: p.kind === 'debt' ? `${state.highInterestRate}% and up` : target === null ? 'No limit' : formatMoney(Math.round(target / 100) * 100) });
       }).join(''))}
-      <div class="others">${button('go', 'Save, bring back or delete my data', 'quiet', 'data-to="data"')}</div>
+      <div class="others">${button('remind', 'Remind me on payday')}${button('go', 'Save, bring back or delete my data', 'quiet', 'data-to="data"')}</div>
       <p class="fine">Payday is for learning, not financial advice. Everything stays on this device.</p>`,
-    do: {},
+    do: { remind: (pressed) => remind(app, pressed) },
   };
 }
 
@@ -101,6 +105,14 @@ const forms = {
     save: (values, errors) => ({ ...state, savings: money(values, 'savings', errors) }),
   }),
 
+  other: ({ state }) => ({
+    title: 'Other bills',
+    note: 'One guess for every bill that isn’t on your list. It starts with your next check.',
+    fields: [{ name: 'other', label: 'About how much each month', type: 'money', value: guessOf(state)?.amount }],
+    save: (values, errors) => withGuess(state, money(values, 'other', errors)),
+    remove: guessOf(state) && (() => withGuess(state, 0)),
+  }),
+
   bill: ({ state, today, draft }, id) => {
     const bill = state.bills.find((b) => String(b.id) === id);
     const next = bill && (bill.date ?? billsDue([bill], addDays(today, -1), addDays(today, 62))[0]?.due);
@@ -111,6 +123,7 @@ const forms = {
         { name: 'amount', label: 'Amount', type: 'money', value: bill?.amount ?? draft?.amount, hint: 'For a debt, use the smallest payment allowed.' },
         { name: 'date', label: 'Next due', type: 'date', value: next ?? draft?.date, min: bill ? undefined : today },
         { name: 'monthly', label: 'Repeats every month', type: 'check', value: draft ? draft.monthly : !bill?.date },
+        ...(!bill && guessOf(state) ? [{ name: 'inside', label: `It’s part of my ${formatMoney(guessOf(state).amount)} guess for other bills`, type: 'check', value: !draft }] : []),
       ],
       save(values, errors) {
         const facts = { id: bill?.id ?? crypto.randomUUID(), name: words(values, 'name', errors), amount: money(values, 'amount', errors, { zero: false }) };
@@ -118,6 +131,8 @@ const forms = {
         // Editing an amount keeps "the 31st" even when this month is shorter.
         const day = values.date === next && bill?.dueDay ? bill.dueDay : Number(values.date.slice(8));
         const saved = values.monthly ? { ...facts, dueDay: day } : { ...facts, date: values.date };
+        // Moving a bill out of the guess, so it isn't counted twice.
+        if (values.inside && values.monthly) return withGuess({ ...state, bills: [...state.bills, saved] }, guessOf(state).amount - saved.amount);
         return { ...state, bills: bill ? state.bills.map((b) => (b === bill ? saved : b)) : [...state.bills, saved] };
       },
       remove: bill && (() => ({ ...state, bills: state.bills.filter((b) => b !== bill) })),
@@ -198,7 +213,7 @@ export function editScreen(app, { item, draft }) {
         // This payday's money is already planned, so a new bill due before the next
         // one can't wait for the next check. The surprise bill screen covers it.
         const covered = app.data.state.billsCoveredThrough;
-        const early = item === 'bill:new' && covered && values.date <= covered && values.date >= app.today;
+        const early = item === 'bill:new' && !(values.inside && values.monthly) && covered && values.date <= covered && values.date >= app.today;
         const added = early && state.bills.at(-1);
         if (early) {
           return void app.go('surprise', { bill: { name: added.name, amount: added.amount, date: values.date }, plan: { bill: added, monthly: Boolean(values.monthly) } });

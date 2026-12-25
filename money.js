@@ -16,8 +16,9 @@
 //     billsCoveredThrough,              date, or null before the first payday
 //     held,                             cents kept in checking for later bills
 //     savings, invested,                cents
-//     bills,                            [{ id, name, amount, dueDay }] monthly, or
+//     bills,                            [{ id, name, amount, dueDay }] monthly, 
 //                                       [{ id, name, amount, date }] one-time
+//                                       [{ id, name, amount, guess: true }] one monthly guess
 //     debts,                            [{ id, name, balance, rate, startBalance? }]
 //     highInterestRate,                 percent; debts at or above it get extra money
 //     priorities,                       [{ kind, name, target? }] in order
@@ -130,12 +131,26 @@ function paydaysPerYear(schedule) {
 
 // ---------- Bills ----------
 
+// One monthly number for the bills nobody listed.
+export const guessBill = (amount) => ({ id: 'other', name: 'Other bills', amount, guess: true });
+
+// Nobody knows which part of a guess is due when, so each check sets aside its
+// share of the month and 10% more, rounded up to a whole dollar.
+function guessShare(amount, after, through) {
+  const share = monthsBetween(addDays(after, 1), addDays(through, 1));
+  return Math.ceil((amount * share * 1.1) / 100 - 1e-6) * 100;
+}
+
 // Every bill due after `after`, up to and including `through`, soonest first.
 export function billsDue(bills, after, through) {
   const due = [];
   for (const bill of bills) {
     if (bill.date) {
       if (bill.date > after && bill.date <= through) due.push({ ...bill, due: bill.date });
+      continue;
+    }
+    if (bill.guess) {
+      if (through > after) due.push({ ...bill, monthly: bill.amount, amount: guessShare(bill.amount, after, through), due: through });
       continue;
     }
     for (let month = monthIndexOf(after); month <= monthIndexOf(through); month++) {
@@ -151,6 +166,13 @@ const total = (items) => items.reduce((sum, item) => sum + item.amount, 0);
 
 // ---------- Food and gas ----------
 
+// How many months a stretch of days is, using each month's real length.
+function monthsBetween(from, to) {
+  let share = 0;
+  for (let i = 0; i < daysBetween(from, to); i++) share += 1 / Number(dayInMonth(monthIndexOf(addDays(from, i)), 31).slice(8));
+  return share;
+}
+
 // What food and gas costs from one date to another. By the week or month it
 // follows the real number of days, so a check that lasts longer sets aside more.
 // Part weeks and months round up to a whole dollar, so it's never a little short.
@@ -159,11 +181,7 @@ export function foodFor({ foodAndGas, foodPer = 'payday' }, from, to) {
   if (foodPer === 'payday') return days > 0 ? foodAndGas : 0;
   if (days <= 0) return 0;
   if (foodPer === 'week' && days % 7 === 0) return (foodAndGas * days) / 7;
-  let share = days / 7;
-  if (foodPer === 'month') {
-    share = 0;
-    for (let i = 0; i < days; i++) share += 1 / Number(dayInMonth(monthIndexOf(addDays(from, i)), 31).slice(8));
-  }
+  const share = foodPer === 'month' ? monthsBetween(from, to) : days / 7;
   // The tiny subtraction keeps decimal dust from adding a dollar to a whole month.
   return Math.ceil((foodAndGas * share) / 100 - 1e-6) * 100;
 }
@@ -448,7 +466,7 @@ export function startPeriod(previous, plan, { moved = 0, fromSavings = 0 } = {})
     nextPayday: plan.nextPayday,
     opening: plan.available + fromSavings - moved,
     foodAndGas: plan.foodAndGas - owed.food,
-    bills: plan.bills.map((bill) => ({ name: bill.name, amount: bill.amount - unpaid(bill), due: bill.due })).filter((bill) => bill.amount),
+    bills: plan.bills.map((bill) => ({ name: bill.name, amount: bill.amount - unpaid(bill), due: bill.due, ...(bill.guess && { guess: true }) })).filter((bill) => bill.amount),
     hold: plan.hold,
     kept: gap ? 0 : plan.left - moved,
     short: 0,
@@ -599,7 +617,7 @@ export function checkState(state) {
   for (const bill of state.bills) {
     checkCents(bill.amount, `${bill.name} amount`);
     if (bill.date) toDayNumber(bill.date);
-    else if (!isDay(bill.dueDay)) throw new RangeError(`${bill.name} needs a due day from 1 to 31.`);
+    else if (!bill.guess && !isDay(bill.dueDay)) throw new RangeError(`${bill.name} needs a due day from 1 to 31.`);
   }
   for (const debt of state.debts) {
     checkCents(debt.balance, `${debt.name} balance`);

@@ -149,6 +149,7 @@ root.addEventListener('submit', (event) => {
     const input = form.elements[field];
     document.getElementById(`${input.id}-error`).textContent = words;
     input.setAttribute('aria-invalid', 'true');
+    input.closest('details')?.setAttribute('open', '');
     input.focus();
   }
 });
@@ -161,6 +162,9 @@ function complain(note, input, words) {
   input.focus();
   input.select();
 }
+
+// Tapping an amount that's filled in selects it, so typing replaces it.
+root.addEventListener('focusin', ({ target }) => { if (target.matches('.field input')) requestAnimationFrame(() => target.select()); });
 
 // Fixing a mistake clears its message right away.
 root.addEventListener('input', ({ target }) => {

@@ -1,7 +1,7 @@
 // First run: paycheck, next payday, biggest bills, and then an answer. Everything
 // else can wait. Food and gas comes with the answer, because without it the app
 // would tell people to put away money they need.
-import { newState, parseMoney, formatMoney, addDays, comingPayday, planPayday, foodFor } from './money.js';
+import { newState, parseMoney, formatMoney, addDays, comingPayday, planPayday, foodFor, guessBill, billsDue } from './money.js';
 import { saveSetup, loadSetup, eraseSetup } from './store.js';
 import { button, label, line, moneyField, topLine, safe, segments, FOOD_PER } from './parts.js';
 import { monthDay, weekdayDate, list, ordinal } from './words.js';
@@ -15,6 +15,9 @@ let draft = loadSetup() ?? fresh();
 
 // A setup someone left halfway, from before the app asked this.
 if (draft.step !== 'paycheck' && !draft.schedule) draft.step = 'often';
+if (draft.listed === undefined && draft.bills.some((bill) => bill.name !== 'Rent')) draft.listed = true;
+
+const OTHER_HINT = 'Phone, car, insurance, loans, subscriptions. A guess is fine.';
 
 const OFTEN = [['week', 'Every week'], ['2weeks', 'Every 2 weeks'], ['twice', 'Twice a month'], ['month', 'Once a month']];
 
@@ -22,7 +25,7 @@ const OFTEN = [['week', 'Every week'], ['2weeks', 'Every 2 weeks'], ['twice', 'T
 const dayGrid = (words, look) => `<fieldset class="pick"><legend>${words}</legend>${Array.from({ length: 31 }, (_, i) => `<button ${look(i + 1)} aria-label="The ${ordinal(i + 1)}">${i + 1}</button>`).join('')}</fieldset>`;
 
 const stateFor = (app, food = 0, per = 'payday') => newState({
-  usualPaycheck: draft.paycheck, foodAndGas: food, foodPer: per, schedule: draft.schedule, bills: draft.bills,
+  usualPaycheck: draft.paycheck, foodAndGas: food, foodPer: per, schedule: draft.schedule, bills: [...draft.bills, ...(draft.other ? [guessBill(draft.other)] : [])],
 });
 
 export function setupScreen(app) {
@@ -32,7 +35,7 @@ export function setupScreen(app) {
     history.pushState({ inner: true }, '');
     app.draw(options);
   };
-  const before = { often: 'paycheck', payday: 'often', bills: 'payday', bill: 'bills', food: 'bills' }[draft.step];
+  const before = { often: 'paycheck', payday: 'often', rent: 'payday', other: 'rent', bills: 'other', bill: 'bills', food: draft.listed ? 'bills' : 'other' }[draft.step];
   // The phone's back button goes back one question.
   const goBack = () => { if (!before) return false; draft.step = before; saveSetup(draft); app.draw(); return true; };
   const { today } = app;
@@ -79,19 +82,34 @@ export function setupScreen(app) {
         <div class="actions">${draft.bills.length ? button('billsDone', 'That’s all of them', 'primary') : `<div class="others">${button('billsDone', 'I don’t have any')}</div>`}</div></section>`,
       };
     },
+    // Rent is the biggest one for most people, so it gets its own date.
+    rent: () => {
+      draft.name = 'Rent';
+      draft.at = draft.bills.findIndex((bill) => bill.name === 'Rent');
+      return steps.bill();
+    },
+    // One guess covers everything else, so nobody has to list bills.
+    other: () => ({
+      html: `${topLine('Payday', button('back', 'Back'))}<form class="paper entry" data-submit="other" novalidate>
+        <h1 tabindex="-1">About how much are all your other bills each month?</h1>
+        <div data-first>${moneyField('Other bills each month', draft.other)}</div>
+        <p class="note" id="note" aria-live="polite">${OTHER_HINT}</p>
+        <div class="actions"><button class="primary">Next</button><div class="others">${button('list', 'List them instead')}${button('noOther', 'I don’t have any')}</div></div></form>`,
+    }),
     // One bill: type the amount, tap the day, and it's on the list.
     bill: () => {
       const bill = draft.bills[draft.at];
       const name = bill?.name ?? draft.name;
       return {
         html: `${topLine('Payday', button('back', 'Back'))}<form class="paper entry" data-submit="bill" novalidate>
-        <h1 tabindex="-1">${name ? `How much is ${COMMON.includes(name) ? 'your ' : ''}${safe(COMMON.includes(name) ? name.toLowerCase() : name)}?` : 'What’s the bill?'}</h1>
+        <h1 tabindex="-1">${draft.step === 'rent' ? 'How much is your rent or mortgage?' : name ? `How much is ${COMMON.includes(name) ? 'your ' : ''}${safe(COMMON.includes(name) ? name.toLowerCase() : name)}?` : 'What’s the bill?'}</h1>
         ${name ? '' : `<div data-first>${line({ name: 'name', label: 'Name' })}</div>`}
         <div ${name ? 'data-first' : ''}>${moneyField('Amount each month', bill?.amount)}</div>
         <p class="note" id="note" aria-live="polite">${DEBTS.has(name) ? 'Use the smallest payment allowed each month.' : 'What you pay each month.'}</p>
         <button class="sr" tabindex="-1" aria-hidden="true">Next</button>
         ${dayGrid(bill ? 'Day it’s due' : 'Tap the day it’s due', (day) => `value="${day}" ${bill?.dueDay === day ? 'aria-current="true"' : ''}`)}
-        ${bill ? `<div class="actions"><button class="primary" value="${bill.dueDay}">Save</button><div class="others">${button('remove', 'Remove')}</div></div>` : ''}</form>`,
+        ${bill ? `<div class="actions"><button class="primary" value="${bill.dueDay}">Save</button><div class="others">${draft.step === 'rent' ? button('noRent', 'I don’t pay any') : button('remove', 'Remove')}</div></div>`
+          : draft.step === 'rent' ? `<div class="others">${button('noRent', 'I don’t pay any')}</div>` : ''}</form>`,
       };
     },
     food: () => {
@@ -104,7 +122,7 @@ export function setupScreen(app) {
       const split = later.length ? `${now.length ? `${list(now)} ${now.length === 1 ? 'comes' : 'come'} out of this check. ` : ''}${list(later)} ${later.length === 1 ? 'is' : 'are'} due after ${until}, so a later check covers ${later.length === 1 ? 'it' : 'them'}.` : '';
       return {
         html: `${topLine('Payday', button('back', 'Back'))}<form class="paper entry" data-submit="food" novalidate>
-          <h1 tabindex="-1"><span class="words">${spare < 0 ? 'Bills are' : 'You have'}</span><span class="big" style="--digits:${formatMoney(left).length}">${formatMoney(left)}</span><span class="words">${spare < 0 ? 'more than this check' : 'after bills'}</span></h1>
+          <h1 tabindex="-1"><span class="words">${spare < 0 ? 'Bills are' : 'You have'}${draft.other ? ' about' : ''}</span><span class="big" style="--digits:${formatMoney(left).length}">${formatMoney(left)}</span><span class="words">${spare < 0 ? 'more than this check' : 'after bills'}</span></h1>
           ${split ? `<p class="note">${split}</p>` : ''}
           <p class="ask">About how much do you spend on food and gas?</p>
           ${moneyField('Food and gas')}
@@ -133,7 +151,7 @@ export function setupScreen(app) {
     draft.days = [];
     draft.schedule = { monthDays: days.sort((a, b) => a - b) };
     draft.nextPayday = comingPayday({ schedule: draft.schedule, nextPayday: null }, today);
-    show('bills');
+    show('rent');
   }
 
   // Adds the bill, or saves a change to it. Returns what's wrong, or nothing.
@@ -147,7 +165,7 @@ export function setupScreen(app) {
     if (!day) return void app.root.querySelector('.pick button').focus();
     const bill = { id: old?.id ?? crypto.randomUUID(), name, amount, dueDay: Number(day) };
     if (old) draft.bills[draft.at] = bill; else draft.bills.push(bill);
-    show('bills');
+    show(draft.step === 'rent' ? 'other' : 'bills');
   }
 
   return {
@@ -156,6 +174,13 @@ export function setupScreen(app) {
     back: goBack,
     // Shows what the amount comes to for this check, as it's typed.
     typed: ({ form }) => {
+      if (draft.step === 'other') {
+        const cents = parseMoney(form.elements.amount.value);
+        const note = form.querySelector('.note');
+        note.textContent = cents ? `This check sets aside ${formatMoney(billsDue([guessBill(cents)], addDays(today, -1), draft.nextPayday)[0].amount)} of it. That’s a little extra, in case some come due early.` : OTHER_HINT;
+        delete note.dataset.hint;
+        return note.removeAttribute('data-error');
+      }
       if (draft.step !== 'food') return;
       const [cents, per] = [parseMoney(form.elements.amount.value), form.elements.per.value];
       const note = form.querySelector('.note[id]');
@@ -173,9 +198,15 @@ export function setupScreen(app) {
       payday: ({ date }) => {
         if (!date || date <= today) return { date: 'Pick a date after today.' };
         draft.nextPayday = date;
-        show('bills');
+        show('rent');
       },
       bill: keepBill,
+      other: ({ amount }) => {
+        const cents = parseMoney(amount);
+        if (cents === null) return 'Enter a dollar amount, like 300.';
+        Object.assign(draft, { other: cents, listed: false });
+        show('food');
+      },
       food: ({ amount, per }) => {
         const cents = parseMoney(amount);
         if (cents === null) return 'Enter a dollar amount, like 200.';
@@ -184,7 +215,7 @@ export function setupScreen(app) {
     },
     do: {
       back: goBack,
-      soon: (pressed) => { draft.nextPayday = addDays(today, Number(pressed.dataset.days)); show('bills'); },
+      soon: (pressed) => { draft.nextPayday = addDays(today, Number(pressed.dataset.days)); show('rent'); },
       often: ({ dataset: { often } }) => {
         Object.assign(draft, { often, days: [], nextPayday: null, schedule: { everyDays: often === 'week' ? 7 : 14 } });
         show('payday');
@@ -203,6 +234,9 @@ export function setupScreen(app) {
       edit: (pressed) => { draft.at = Number(pressed.dataset.i); show('bill'); },
       remove: () => { draft.bills.splice(draft.at, 1); show('bills'); },
       billsDone: () => show('food'),
+      noRent: () => { draft.bills = draft.bills.filter((bill) => bill.name !== 'Rent'); show('other'); },
+      noOther: () => { Object.assign(draft, { other: null, listed: false }); show('food'); },
+      list: () => { Object.assign(draft, { other: null, listed: true }); show('bills'); },
     },
   };
 }

@@ -7,6 +7,7 @@
 //   flow    a payday that isn't finished yet, so leaving for a bank app is safe
 //   playedOn  the last day the slip animation played
 //   seenPlan  whether My plan has been opened
+//   reminded  whether the payday reminder has been added
 //   again   { paycheck, until, food }, a payday to work out again after a plan change
 //   lower   a check smaller than usual, so home can offer to plan with it
 //   undo    { label, date, data }, the way everything was one change ago
@@ -51,7 +52,7 @@ export function read(text) {
   checkState(data.state);
   if (data.period) dayByDay(data.period);
   if (data.period && !dayByDay(data.period).every((day) => Number.isSafeInteger(day.balance))) throw new Error('The amounts are damaged.');
-  return { version: VERSION, state: data.state, period: data.period ?? null, flow: data.flow ?? null, playedOn: data.playedOn ?? null, seenPlan: Boolean(data.seenPlan), again: data.again ?? null, lower: data.lower ?? null, undo: data.undo ?? null };
+  return { version: VERSION, state: data.state, period: data.period ?? null, flow: data.flow ?? null, playedOn: data.playedOn ?? null, seenPlan: Boolean(data.seenPlan), reminded: Boolean(data.reminded), again: data.again ?? null, lower: data.lower ?? null, undo: data.undo ?? null };
 }
 
 // The file someone keeps. It leaves out undo and unfinished paydays.

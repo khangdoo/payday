@@ -18,6 +18,16 @@ Plain HTML, CSS and JavaScript. No framework, accounts, backend or bank connecti
 
 People with uneven pay who have little left after bills and don't know what to do first. They may be tired or stressed. They use the app one-handed, on a phone, on payday.
 
+## Core Belief
+
+People are tired and busy. If it takes effort, they won't do it, so the app does the work. This comes before every other principle here.
+
+- A normal payday takes 2 taps: confirm the paycheck, then Done.
+- Never ask for something the app can remember, guess or work out.
+- Never ask for the same thing twice.
+- Every field, tap and screen has to justify itself. If removing it doesn't hurt the answer, remove it.
+- Count the taps for each task after every build step and report the number. It should go down, never up.
+
 ## Product Purpose
 
 Every payday, Payday answers one question: "What do I do with my next dollar?" It gives one instruction with one sentence on why. A payday takes under 2 minutes, and the first answer takes under 60 seconds.
@@ -29,7 +39,7 @@ One instruction for this paycheck, after looking about a month ahead for bills l
 ## Capabilities and Constraints
 
 - Payday never moves money itself. The person does that at their bank, then marks it done.
-- Done, change the amount, or skip. Undo is always offered.
+- Done, change the amount, or skip. One Done covers every move on the answer. Undo is always offered.
 - Every number can be tapped to see the math.
 - Three views of the same money: the slip (payday), the two weeks (explanation), the number (everyday).
 - Works offline and installs on a phone. Data stays on the device, with export, import and delete everything.

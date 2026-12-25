@@ -204,7 +204,7 @@ h2 { margin: 24px 0 4px; font-size: 1rem; font-weight: 700; }
 .outline:active { transform: scale(0.97); }
 .tell { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 8px; }
 .tell .why { flex-basis: 100%; }
-.tell .quiet { flex: none; }
+.tell .quiet { flex: none; padding-right: 0; }
 .tell .quiet, .owed .quiet { padding-left: 0; text-align: left; text-decoration: underline; text-underline-offset: 0.2em; }
 .inline { min-height: 44px; margin: -11px 0; font-weight: 700; color: var(--ink); text-decoration: underline dotted 2px; text-underline-offset: 0.25em; }
 .nav { justify-content: space-between; gap: 0; }
@@ -323,3 +323,10 @@ main > .nav { margin-top: auto; padding-top: 16px; }
 .order .move:disabled { opacity: 0.3; cursor: default; }
 .order svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- What the app already worked out ---------- */
+
+.more { margin-top: 16px; }
+.more summary { min-height: 44px; padding: 10px 0; list-style: none; cursor: pointer; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary span { font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; }

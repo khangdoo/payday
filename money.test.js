@@ -5,7 +5,7 @@ import {
   newState, defaultPriorities, parseMoney, formatMoney, addDays, daysBetween, paydayAfter,
   billsDue, planPayday, changeAmount, finishPayday, coverSurprise, averageLeft, progress,
   monthlyExpenses, comingPayday, startPeriod, carryOver, foodLeft, dayByDay,
-  foodFor, plannedFood, foodPerPayday, changeFoodLeft, mostFoodLeft,
+  guessBill, foodFor, plannedFood, foodPerPayday, changeFoodLeft, mostFoodLeft,
 } from './money.js';
 
 const $ = (dollars) => Math.round(dollars * 100);
@@ -517,5 +517,36 @@ describe('changing food and gas between paydays', () => {
     assert.equal(mostFoodLeft(state, period, today), 22_000);
     assert.equal(changeFoodLeft(state, period, today, 22_001), null);
     assert.equal(changeFoodLeft(state, period, today, 22_000).state.savings, 0);
+  });
+});
+
+describe('one guess for other bills', () => {
+  const state = newState({ usualPaycheck: 100_000, schedule: { everyDays: 14 }, bills: [guessBill(31_000)] });
+
+  test('each check sets aside its share of the month, plus 10%', () => {
+    const [bill] = billsDue(state.bills, '2027-01-15', '2027-01-29'); // 14 of 31 days
+    assert.equal(bill.amount, 15_400);
+    assert.equal(bill.monthly, 31_000);
+    assert.equal(bill.due, '2027-01-29');
+    assert.equal(billsDue(state.bills, '2027-01-31', '2027-02-28')[0].amount, 34_100); // a whole month
+    assert.deepEqual(billsDue(state.bills, '2027-01-29', '2027-01-29'), []);
+  });
+
+  test('a second check in the same stretch does not set it aside twice', () => {
+    const covered = { ...state, billsCoveredThrough: '2027-01-15' };
+    assert.equal(planPayday(covered, { paycheck: 5_000, date: '2027-01-08', nextPayday: '2027-01-15' }).billsTotal, 0);
+  });
+
+  test('goals use the real guess, without the extra', () => {
+    assert.equal(monthlyExpenses(state), 31_000);
+  });
+
+  test('what a short check cannot reach carries over once', () => {
+    const plan = planPayday(state, { paycheck: 10_000, date: '2027-01-01', nextPayday: '2027-01-15' });
+    const next = carryOver(finishPayday(state, { ...plan, shortfall: null }, 'done'), plan);
+    const rest = next.bills.find((bill) => bill.rest);
+    assert.equal(rest.amount, plan.billsTotal - 10_000);
+    assert.equal(rest.date, '2027-01-16');
+    assert.equal(next.bills.filter((bill) => bill.guess).length, 1);
   });
 });
