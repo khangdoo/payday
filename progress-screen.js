@@ -18,7 +18,7 @@ export function progressScreen(app) {
   };
 
   // The math behind the big number, and separately behind the estimate.
-  const toGo = now?.target ? `${formatMoney(now.saved)} ${now.kind === 'debt' ? 'paid off' : 'in savings'}. ${about(now.target)} minus that leaves ${about(now.target - now.saved)} to go.` : now ? `${formatMoney(now.saved)} moved to investing so far.` : '';
+  const toGo = now?.target ? `${formatMoney(now.saved)} ${now.kind === 'debt' ? 'paid off' : 'in savings'}. ${about(now.target)} minus that leaves ${about(now.target - now.saved)} to go.` : now ? `${formatMoney(now.saved)} in investing so far.` : '';
   const averageNumber = `<button type="button" class="inline" ${toggle('average')}>${about(average)}</button>`;
 
   const { came } = app.data;

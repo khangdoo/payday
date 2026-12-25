@@ -4,6 +4,8 @@
 import { formatMoney, foodLeft, dayByDay, daysBetween, changeFoodLeft, mostFoodLeft, parseMoney, progress } from './money.js';
 import { big, button, label, moneyField, topLine, safe, gained, roadLeft } from './parts.js';
 import { remind } from './reminder.js';
+import { worthOf } from './worth.js';
+import { moved } from './worth-screen.js';
 import { longDate, monthDay, weekdayDate, shortDate, list, sentences } from './words.js';
 
 // These balances are estimates, so cents would only make them look exact.
@@ -48,6 +50,14 @@ function goal({ state, gain }) {
     ${now?.target ? `<span class="bar" style="--share:${(now.saved / now.target) * 100}%">${now.saved ? `<span>${marked ? `<i style="left:${(gain.was / gain.now) * 100}%"></i>` : ''}</span>` : ''}</span>` : ''}
     ${line ? `<span class="won">${safe(line)}</span>` : ''}
   </button>`;
+}
+
+// Below zero, home says how it's moving, or nothing. The number is one tap away, but
+// nobody needs to meet it every time they check their food money.
+function worthRow(app) {
+  const { total } = worthOf(app.data);
+  const words = total >= 0 ? about(total) : /^Up/.test(moved(app)) ? moved(app) : 'See it';
+  return `<button type="button" class="worth" data-do="go" data-to="worth"><span class="name">Net worth</span><span class="amount">${words}</span></button>`;
 }
 
 export function homeScreen(app, { note, grow } = {}) {
@@ -99,7 +109,7 @@ export function homeScreen(app, { note, grow } = {}) {
       <button type="button" class="outline" data-do="paid">I got paid</button>
     </section>
     ${askName ? `<section class="day ask-name" aria-label="Your name"><h2 class="first">What should we call you?</h2><div class="tell">${button('go', 'Add your name', 'quiet', 'data-to="profile"')}${button('noName', 'Not now')}</div></section>` : ''}
-    <section class="day" aria-label="Your goal">${goal(app.data)}${offerPlan ? `<div class="tell">${button('go', 'Add savings and debts', 'quiet', 'data-to="plan"')}</div>` : ''}</section>
+    <section class="day" aria-label="Your goal">${goal(app.data)}${offerPlan ? `<div class="tell">${button('go', 'Add savings and debts', 'quiet', 'data-to="plan"')}</div>` : ''}${worthRow(app)}</section>
     <div class="whole"><section class="paper stub" aria-label="Bills still to come">
       ${rows.length ? `<h2>Bills until ${until}</h2><ul>${rows.map((bill) => `<li class="piece"><button type="button" data-do="day" data-day="${bill.i}">${label({ ...bill, amount: formatMoney(bill.amount) })}</button></li>`).join('')}</ul>`
         : '<p class="still">No more bills before your next payday.</p>'}

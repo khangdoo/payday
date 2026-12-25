@@ -7,6 +7,7 @@ import { COMMON, pickForm, readPicked, billForm, readBill } from './bills.js';
 import { badge } from './profile-screen.js';
 import { remind } from './reminder.js';
 import { undoButton } from './home-screen.js';
+import { NOTHING } from './worth.js';
 import { exportText, read } from './store.js';
 import { monthDay, ordinal, plural } from './words.js';
 
@@ -109,6 +110,12 @@ const forms = {
     save: (values, errors) => ({ ...state, savings: money(values, 'savings', errors) }),
   }),
 
+  investing: ({ state }) => ({
+    title: 'Investing',
+    fields: [{ name: 'invested', label: 'What it’s worth now', type: 'money', value: state.invested, hint: 'Money you move with this app is added by itself.' }],
+    save: (values, errors) => ({ ...state, invested: money(values, 'invested', errors) }),
+  }),
+
   other: ({ state }) => ({
     title: 'Other bills',
     note: 'One guess for every bill that isn’t on your list. It starts with your next check.',
@@ -191,12 +198,12 @@ const forms = {
   },
 };
 
-export function editScreen(app, { item, draft, walk }) {
+export function editScreen(app, { item, draft, walk, from }) {
   if (item === 'priorities') return orderScreen(app);
   if (item === 'bills') return addBills(app, walk);
   const [kind, id] = item.split(/:(.*)/s);
   const form = forms[kind]({ state: app.data.state, today: app.today, draft }, id);
-  const leave = () => (app.data.again && item === 'savings' ? app.home() : form.back ? app.go('edit', { item: form.back }) : app.go('plan'));
+  const leave = () => (app.data.again && item === 'savings' ? app.home() : from ? app.go(from) : form.back ? app.go('edit', { item: form.back }) : app.go('plan'));
   const show = (often) => form.fields.forEach(({ name, on }) => {
     if (on) app.root.querySelector(`[name="${name}"]`).closest('.line').hidden = !on.includes(often);
   });
@@ -208,7 +215,7 @@ export function editScreen(app, { item, draft, walk }) {
     app.root.querySelector('[name=date]').closest('.line').hidden = box.checked;
   };
   return {
-    html: `${topLine('My plan', button('leave', 'Cancel'))}
+    html: `${topLine(from === 'worth' ? 'Net worth' : 'My plan', button('leave', 'Cancel'))}
       <form class="paper entry" data-submit="save" novalidate>
         <h1 tabindex="-1">${safe(form.title)}</h1>
         ${form.note ? `<p class="note">${form.note}</p>` : ''}
@@ -229,7 +236,10 @@ export function editScreen(app, { item, draft, walk }) {
           const { name, amount, date } = state.bills.at(-1);
           return void app.go('surprise', { bill: { name, amount, date }, plan: { bills: [], back: { item, draft: { name, amount, date } } } });
         }
-        app.change({ state }, 'Undo change');
+        // Entered by hand the first time, this was there before the app was. It isn't a gain.
+        const worth = app.data.worth ?? NOTHING;
+        const hand = { savings: 'savings', investing: 'invested' }[item];
+        app.change({ state, ...(hand && { worth: { ...worth, known: [...new Set([...worth.known, hand])] } }) }, 'Undo change');
         app.flow = null;
         leave();
       },
@@ -371,7 +381,7 @@ export function dataScreen(app, { confirm, incoming, message } = {}) {
       html: `${topLine('My data', close)}<section class="day" aria-label="Bring back a copy"><h1 tabindex="-1">Use this copy?</h1>
         <p class="why">It has ${plural(state.bills.length, 'bill')}, ${plural(state.debts.length, 'debt')} and ${formatMoney(state.savings)} in savings.${has ? ' It replaces everything here now.' : ''}</p>
         <div class="bottom actions">${button('replace', 'Use this copy', 'primary')}<div class="others">${button('data', 'Cancel')}</div></div></section>`,
-      do: { plan: () => app.go('plan'), data: () => app.go('data'), replace: () => { const { state, period, gain, came, profile, spending } = incoming; const kept = { state, period, gain, came, profile, spending, flow: null }; app.broken = undefined; app.flow = null; if (has) app.change(kept, 'Undo bring back'); else app.start({ version: 1, ...kept, undo: null }); app.home(); } },
+      do: { plan: () => app.go('plan'), data: () => app.go('data'), replace: () => { const { state, period, gain, came, profile, spending, worth } = incoming; const kept = { state, period, gain, came, profile, spending, worth, flow: null }; app.broken = undefined; app.flow = null; if (has) app.change(kept, 'Undo bring back', { whole: true }); else app.start({ version: 1, ...kept, undo: null }); app.home(); } },
     };
   }
   if (confirm === 'delete') {

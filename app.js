@@ -10,6 +10,8 @@ import { homeScreen, daysScreen, foodScreen } from './home-screen.js';
 import { progressScreen } from './progress-screen.js';
 import { surpriseScreen } from './surprise-screen.js';
 import { spendingScreen } from './spending-screen.js';
+import { worthScreen } from './worth-screen.js';
+import { track } from './worth.js';
 import { profileScreen, learnScreen } from './profile-screen.js';
 import { tourScreen } from './tour-screen.js';
 import { setupScreen } from './setup-screen.js';
@@ -19,7 +21,7 @@ const root = document.querySelector('main');
 const screens = {
   home: homeScreen, days: daysScreen, food: foodScreen, payday: paydayScreen, progress: progressScreen, surprise: surpriseScreen,
   tour: tourScreen, setup: setupScreen, plan: planScreen, edit: editScreen, data: dataScreen, broken: brokenScreen,
-  spending: spendingScreen, profile: profileScreen, learn: learnScreen,
+  spending: spendingScreen, profile: profileScreen, learn: learnScreen, worth: worthScreen,
 };
 
 const localToday = () => {
@@ -40,8 +42,10 @@ export const app = {
   flow: null,
 
   // Saves a change. With words for `undo`, the change can be taken back.
-  change(changes, undo) {
+  // `whole` is a saved copy brought back, which already has its own history.
+  change(changes, undo, { whole } = {}) {
     const { undo: old, ...before } = app.data ?? {};
+    if (!whole && (changes.state || changes.worth)) changes = { ...changes, worth: track(before, { ...before, ...changes }, app.today) };
     app.data = { version: 1, period: null, flow: null, ...app.data, ...changes, undo: undo === null ? old ?? null : null };
     if (undo) app.data.undo = { label: undo, date: app.today, data: before };
     app.unsaved = !save(app.data);
@@ -130,7 +134,7 @@ root.addEventListener('click', (event) => {
     const action = pressed.dataset.do;
     if (action === 'home') { app.way = 'back'; return app.home(); }
     if (action === 'go') return app.go(pressed.dataset.to, { item: pressed.dataset.item });
-    if (action === 'undoChange') { app.undo(); return name === 'plan' ? app.draw() : name === 'spending' ? app.go('spending') : app.home(); }
+    if (action === 'undoChange') { app.undo(); return name === 'plan' ? app.draw() : ['spending', 'worth'].includes(name) ? app.go(name) : app.home(); }
     return screen.do[action](pressed);
   }
   const number = event.target.closest('[data-math]');
