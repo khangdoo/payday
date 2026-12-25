@@ -299,7 +299,7 @@ main > .nav { margin-top: auto; padding-top: 16px; }
 .pick button:active { transform: scale(0.94); background: var(--share-fill); }
 .pick :is([aria-current=true], [aria-pressed=true], :checked + span) { background: var(--ink); color: var(--paper); }
 
-.pick[hidden], .actions[hidden] { display: none; }
+.pick[hidden], .actions[hidden], [data-banks][hidden] { display: none; }
 .pick label { position: relative; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .pick span { display: grid; place-items: center; min-height: 44px; border-radius: 14px; font-weight: 600; font-size: min(1.0625rem, 5vw); }
