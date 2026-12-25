@@ -13,16 +13,21 @@ button, input { font: inherit; color: inherit; letter-spacing: inherit; }
 button { background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
 :root {
-  --ground: #b9cad6; --paper: #fbfcfd; --share-fill: #dde7ee; --ink: #14202b; --soft: #44535f;
-  --copy: #ffd23f; --copy-ink: #14202b; --copy-soft: #4a3f10;
+  --sky: #9dbfd8; --ground: #b0cde0; --haze: #c9deea; --paper: #fdfdfc; --share-fill: #dce9f1; --ink: #14202b; --soft: #44535f;
+  --copy: #ffd23f; --copy-top: #ffdc5e; --copy-ink: #14202b; --copy-soft: #4a3f10;
   --focus: #14202b; --on-focus: #ffffff; --on-ground: #2f3d48;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --round: 14px;
+  /* One light from above: a bright top edge and a soft shadow on the ground. */
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.75);
+  --lift: 0 1px 2px rgb(28 62 88 / 0.16), 0 14px 28px -10px rgb(28 62 88 / 0.32);
+  --lift-whole: drop-shadow(0 1px 1px rgb(28 62 88 / 0.14)) drop-shadow(0 12px 14px rgb(28 62 88 / 0.18));
   --row: 48px; --gap: 16px; --top: 20px;
   --holes-top: radial-gradient(circle at 5px 0, transparent 2.6px, #000 3px) 0 0 / 10px 51% repeat-x;
   --holes-bottom: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 100% / 10px 51% repeat-x;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --ground: #0e161d; --paper: #24333f; --share-fill: #33495a; --ink: #edf3f7; --soft: #b3c2cd; --copy: #f5c62e; --on-ground: #b3c2cd; --focus: #ffffff; --on-focus: #14202b; }
+  :root { --sky: #0a1219; --ground: #0e1922; --haze: #15242f; --paper: #243542; --share-fill: #355067; --ink: #edf3f7; --soft: #b3c2cd; --copy: #f5c62e; --copy-top: #fbd24a; --edge: inset 0 1px 0 rgb(255 255 255 / 0.09); --lift: 0 14px 28px -10px rgb(0 0 0 / 0.55); --lift-whole: drop-shadow(0 12px 14px rgb(0 0 0 / 0.35)); --on-ground: #b3c2cd; --focus: #ffffff; --on-focus: #14202b; }
 }
 
 /* The screen fills the phone and grows when text is large. */
@@ -40,7 +45,7 @@ button { background: none; border: 0; padding: 0; text-align: inherit; cursor: p
   line-height: 1.4;
   overflow-wrap: break-word;
 }
-body { background: var(--ground); }
+html { min-height: 100%; background: linear-gradient(var(--sky), var(--haze)) var(--haze); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 ::selection { background: var(--focus); color: var(--on-focus); }
 h1:focus { outline: none; }
@@ -48,7 +53,7 @@ h1:focus { outline: none; }
 /* ---------- Paper ---------- */
 
 /* Torn along a row of holes: both edges show the same half circles. */
-.paper { background: var(--paper); border-radius: 6px 6px 0 0; -webkit-mask: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; mask: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; }
+.paper { background: var(--paper); border-radius: var(--round) var(--round) 0 0; -webkit-mask: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; mask: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 0 / 10px 100% repeat-x; }
 
 /* Shading runs across by share of the paycheck: rent at half the paycheck
    reaches halfway. Rows keep one height, so opening the math never resizes a bill. */
@@ -78,14 +83,14 @@ h1:focus { outline: none; }
 .last {
   flex: 1 0 auto; display: flex; flex-direction: column;
   padding: var(--top) 18px 8px;
-  background: var(--copy); color: var(--copy-ink); border-radius: 6px;
+  background: linear-gradient(var(--copy-top), var(--copy) 60%); color: var(--copy-ink); border-radius: var(--round); box-shadow: var(--edge), var(--lift);
   --focus: #14202b; --on-focus: #ffffff;
 }
 /* The instruction is done, so plain paper is what's left. */
 .last.plain { background: var(--paper); color: var(--ink); --copy-soft: var(--soft); }
 .last.plain .primary { background: var(--ink); color: var(--paper); }
 /* With the bills showing above it, the answer has the torn edge they left. */
-[data-bills] .last { border-radius: 0 0 6px 6px; -webkit-mask: var(--holes-top), linear-gradient(#000 0 0) 0 100% / 100% 50% no-repeat; mask: var(--holes-top), linear-gradient(#000 0 0) 0 100% / 100% 50% no-repeat; }
+[data-bills] .last { border-radius: 0 0 var(--round) var(--round); -webkit-mask: var(--holes-top), linear-gradient(#000 0 0) 0 100% / 100% 50% no-repeat; mask: var(--holes-top), linear-gradient(#000 0 0) 0 100% / 100% 50% no-repeat; }
 
 /* ---------- The slip ---------- */
 
@@ -102,7 +107,7 @@ h1:focus { outline: none; }
 .sheet { grid-area: 1 / 1; position: relative; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline: none; }
 .sheet:active { cursor: grabbing; }
 .bit { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 18px; line-height: 1.25; background: var(--paper); transform-origin: 50% 0; will-change: transform; -webkit-mask: var(--holes-top), var(--holes-bottom); mask: var(--holes-top), var(--holes-bottom); }
-.bit.first { border-radius: 6px 6px 0 0; -webkit-mask: var(--holes-bottom), linear-gradient(#000 0 0) 0 0 / 100% 50% no-repeat; mask: var(--holes-bottom), linear-gradient(#000 0 0) 0 0 / 100% 50% no-repeat; }
+.bit.first { border-radius: var(--round) var(--round) 0 0; -webkit-mask: var(--holes-bottom), linear-gradient(#000 0 0) 0 0 / 100% 50% no-repeat; mask: var(--holes-bottom), linear-gradient(#000 0 0) 0 0 / 100% 50% no-repeat; }
 .bit .name { min-width: 0; }
 
 /* The number is one number from the first moment to the last. */
@@ -138,7 +143,7 @@ h1 { font-size: min(1.625rem, 13vw); font-weight: 700; line-height: 1.15; letter
 /* ---------- Typing an amount ---------- */
 
 /* The paycheck starts as one whole piece of paper with nothing torn off. */
-.entry { padding: 28px 18px 24px; border-radius: 6px; -webkit-mask: none; mask: none; }
+.entry { padding: 28px 18px 24px; border-radius: var(--round); box-shadow: var(--edge), var(--lift); -webkit-mask: none; mask: none; }
 .field { display: flex; align-items: baseline; width: 100%; margin: 8px 0 12px; padding-bottom: 4px; border-bottom: 3px solid currentColor; font-size: min(4.5rem, 19vw); }
 .field input { flex: 1; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; outline: none; font-variant-numeric: tabular-nums; caret-color: currentColor; }
 .field:focus-within { border-bottom-width: 6px; margin-bottom: 9px; }
@@ -149,7 +154,7 @@ form .actions { margin-top: 20px; }
 /* ---------- Buttons ---------- */
 
 .actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.primary { min-height: 56px; padding: 10px 18px; border: 2px solid transparent; border-radius: 8px; text-align: center; font-size: min(1.125rem, 12vw); font-weight: 700; background: var(--copy-ink); color: var(--copy); }
+.primary { min-height: 56px; padding: 10px 18px; border: 2px solid transparent; border-radius: 14px; text-align: center; font-size: min(1.125rem, 12vw); font-weight: 700; background: var(--copy-ink); color: var(--copy); }
 .entry .primary { background: var(--ink); color: var(--paper); }
 .others { display: flex; flex-wrap: wrap; gap: 8px; }
 .quiet { flex: 1 1 auto; min-height: 48px; padding: 8px 12px; text-align: center; font-weight: 600; }
@@ -182,17 +187,20 @@ form .actions { margin-top: 20px; }
 
 /* ---------- The number and the two weeks ---------- */
 
-.day { flex: 1 0 auto; display: flex; flex-direction: column; padding: var(--top) 18px 8px; background: var(--paper); border-radius: 6px; }
+.day { flex: 1 0 auto; display: flex; flex-direction: column; padding: var(--top) 18px 8px; background: var(--paper); border-radius: var(--round); box-shadow: var(--edge), var(--lift); }
 .day .why, .day .note { color: var(--soft); }
 .day .primary { background: var(--ink); color: var(--paper); }
 .day .explain p { padding-top: 8px; font-weight: 550; }
 h2 { margin: 24px 0 4px; font-size: 1rem; font-weight: 700; }
 .row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
-/* Home is what's left of the slip: the bills still attached hang below the number. */
+/* Home is what's left of the slip: the bills still attached hang below the number.
+   The two parts share one shadow, so they read as one sheet. */
+.whole { flex: 1 0 auto; display: flex; flex-direction: column; filter: var(--lift-whole); }
+.whole .day { box-shadow: var(--edge); }
 .stub { flex: none; margin-top: -3px; border-radius: 0; }
-.day:has(+ .stub) { border-radius: 6px 6px 0 0; }
+.day:has(+ .stub) { border-radius: var(--round) var(--round) 0 0; }
 .stub .piece:first-child::before { content: ""; position: absolute; inset: 1px 0 auto; height: 4px; background: radial-gradient(circle at 5px 2px, var(--ground) 1.6px, transparent 2px) 0 0 / 10px 4px repeat-x; pointer-events: none; }
-.outline { min-height: 52px; padding: 8px 18px; border: 2px solid var(--ink); border-radius: 8px; text-align: center; font-weight: 700; transition: transform 140ms var(--ease-out); }
+.outline { min-height: 52px; padding: 8px 18px; border: 2px solid var(--ink); border-radius: 14px; text-align: center; font-weight: 700; transition: transform 140ms var(--ease-out); }
 .outline:active { transform: scale(0.97); }
 .tell { margin-top: 12px; }
 .tell .quiet, .owed .quiet { padding-left: 0; text-align: left; text-decoration: underline; text-underline-offset: 0.2em; }
@@ -223,10 +231,29 @@ main > .nav { margin-top: auto; padding-top: 16px; }
 .due, .ends { transition: opacity 160ms var(--ease-out); }
 @starting-style { .chart svg { clip-path: inset(-12px 100% -12px -12px); } .due, .ends { opacity: 0; } }
 
-.bar { height: 20px; margin-top: 12px; border: 2px solid var(--ink); border-radius: 6px; overflow: hidden; }
-.bar span { display: block; height: 100%; width: var(--share); background: var(--ink); }
+.bar { height: 56px; margin-top: 20px; padding: 4px; border: 2px solid currentColor; border-radius: 14px; }
+.bar span { display: block; position: relative; height: 100%; min-width: 14px; width: var(--share); border-radius: 9px; background: currentColor; }
+.bar + .rest { margin-top: 14px; }
+/* Perforations mark where savings stood before this move. */
+.bar i { position: absolute; inset: 0 auto; width: 4px; margin-left: -2px; background: radial-gradient(circle at 2px 5px, var(--copy) 1.6px, transparent 2px) 0 1px / 4px 9px repeat-y; }
 
-@media (forced-colors: active) { .bar span { background: CanvasText; } .line select { appearance: auto; } }
+/* ---------- The days left, on home ---------- */
+
+.weeks { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; gap: 4px 0; margin: auto -6px; padding: 20px 0 4px; cursor: pointer; }
+.weeks b { font-size: 0.8125rem; font-weight: 600; color: var(--soft); }
+.weeks i { display: grid; place-items: center; width: min(2.5rem, 11vw); aspect-ratio: 1; border-radius: 50%; font-style: normal; font-size: min(1rem, 4.6vw); font-weight: 600; }
+.weeks .past { color: var(--on-ground); background: var(--ground); box-shadow: inset 0 2px 3px rgb(20 45 65 / 0.32); }
+.weeks .today { box-shadow: inset 0 0 0 2.5px var(--ink); font-weight: 750; }
+.weeks .bill { background: var(--ink); color: var(--paper); font-weight: 750; }
+.weeks .today.bill { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+/* Payday is where this page tears off. */
+.weeks .check { outline: 3px dotted var(--ink); outline-offset: 0; }
+.weeks .check.bill { outline-offset: 2px; }
+.weeks.many { gap: 2px 0; padding-top: 8px; }
+.weeks.many i { width: 1.875rem; font-size: 0.875rem; }
+@media (max-height: 760px) { .bar { height: 40px; margin-top: 12px; } .weeks { gap: 2px 0; padding-top: 8px; } .weeks i { width: 2rem; font-size: 0.875rem; } }
+
+@media (forced-colors: active) { .bar span { background: CanvasText; } .weeks .bill { border: 2px solid; } .line select { appearance: auto; } }
 
 /* ---------- Forms ---------- */
 
@@ -245,7 +272,7 @@ main > .nav { margin-top: auto; padding-top: 16px; }
 .wrong:not(:empty) { margin-top: 6px; }
 .ask { margin-top: 12px; font-weight: 600; }
 .choices { display: grid; gap: 8px; margin-top: 16px; }
-.choice { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; min-height: 56px; padding: 8px 16px; border: 2px solid var(--ink); border-radius: 8px; font-weight: 600; transition: transform 140ms var(--ease-out); }
+.choice { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; min-height: 56px; padding: 8px 16px; border: 2px solid var(--ink); border-radius: 14px; font-weight: 600; transition: transform 140ms var(--ease-out); }
 .choice small { font-size: 0.9375rem; font-weight: 400; color: var(--soft); }
 .choice:active { transform: scale(0.98); }
 .added { margin: 8px -18px 0; }

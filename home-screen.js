@@ -17,6 +17,24 @@ export const undoButton = (app) => (app.canUndo() ? button('undoChange', app.dat
 
 const MOST_BILLS = 3; // more than this fold into one row, as on the slip
 
+// The days until the next check, as a calendar page. A day that has passed is
+// punched out of the paper, so the page shows how far the money still has to go.
+// It repeats what the number, the date and the bills say, so screen readers skip it.
+const MOST_WEEKS = 6;
+
+function daysLeft(days, today) {
+  const weekday = (date) => new Date(`${date}T00:00Z`).getUTCDay();
+  const from = weekday(days[0].date);
+  const cells = [...Array(from).fill(null), ...days];
+  const thisWeek = Math.floor(cells.findIndex((day) => day?.date === today) / 7);
+  if (thisWeek < 0) return ''; // payday has passed
+  const left = cells.slice(thisWeek * 7);
+  if (left.length > MOST_WEEKS * 7) return '';
+  const look = (day) => (day === days.at(-1) ? 'check' : day.date < today ? 'past' : day.date === today ? 'today' : '');
+  return `<div class="weeks${left.length > 28 ? ' many' : ''}" data-do="days" aria-hidden="true">${[...'SMTWTFS'].map((letter) => `<b>${letter}</b>`).join('')}${left.map((day) => (day
+    ? `<i class="${look(day)}${day.bills.length && day.date >= today ? ' bill' : ''}">${Number(day.date.slice(8))}</i>` : '<i class="none"></i>')).join('')}</div>`;
+}
+
 export function homeScreen(app, { note } = {}) {
   const { period, state, lower } = app.data;
   const food = foodLeft(period, app.today);
@@ -46,19 +64,20 @@ export function homeScreen(app, { note } = {}) {
     : app.data.seenPlan ? '' : button('go', 'Add savings and debts', 'quiet', 'data-to="plan"');
 
   const html = `${topLine(longDate(app.today), undoButton(app))}
-    <section class="day" aria-label="Today">
+    <div class="whole"><section class="day" aria-label="Today">
       <h1 tabindex="-1"><span class="words">${above}</span>${big(Math.round(amount / 100) * 100, 'data-do="days" aria-description="Shows your money day by day"')}<span class="words">${below}</span></h1>
       ${note ? `<p class="rest">${safe(note)}</p>` : ''}
       ${why ? `<p class="why">${why}</p>` : ''}
       ${extra ? `<p class="rest">${extra}</p>` : ''}
       ${owed.map((bill) => `<div class="owed"><p class="rest">${safe(bill.name)} still needs ${formatMoney(bill.amount)}. It comes first next payday.</p>${button('paidRest', 'I paid it', 'quiet', `data-id="${safe(bill.id)}"`)}</div>`).join('')}
       ${tell ? `<div class="tell">${tell}</div>` : ''}
+      ${daysLeft(days, app.today)}
       <div class="bottom actions"><button type="button" class="outline" data-do="paid">I got paid</button>${nav()}</div>
     </section>
     <section class="paper stub" aria-label="Bills still to come">
       ${rows.length ? `<ul>${rows.map((bill) => `<li class="piece"><button type="button" data-do="day" data-day="${bill.i}">${label({ ...bill, amount: formatMoney(bill.amount) })}</button></li>`).join('')}</ul>`
         : '<p class="piece still">No more bills before your next payday.</p>'}
-    </section>`;
+    </section></div>`;
 
   return {
     html,

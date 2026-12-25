@@ -34,7 +34,7 @@ export function progressScreen(app) {
     ? '<h1 class="result" tabindex="-1">Every goal on your list is full</h1><p class="why">You can add a new target in My plan.</p>'
     : `<h1 tabindex="-1"><span class="words">${safe(now.name)}</span>${big(now.saved, toggle('saved'))}<span class="words">${now.target === null ? 'so far' : now.kind === 'debt' ? `paid off of ${formatMoney(now.target)}` : `of ${about(now.target)}`}</span></h1>
       ${math('saved', `<p>${toGo}</p>`)}
-      ${now.target ? `<div class="bar" role="img" aria-label="${now.percent}% of the way"><span style="--share:${(now.saved / now.target) * 100}%"></span></div>` : ''}
+      ${now.target ? `<div class="bar" role="img" aria-label="${now.percent}% of the way" style="--share:${(now.saved / now.target) * 100}%"><span></span></div>` : ''}
       ${now.target === null ? '' : `<p class="rest">${when()}</p><p class="why">This is an estimate${average > 0 ? `. It uses the ${averageNumber} you’d have left from an average payday over a year` : ''}.</p>${average > 0 ? math('average', `<p>${averageMath}</p>`) : ''}`}`;
 
   return {

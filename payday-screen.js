@@ -77,6 +77,7 @@ const screens = {
         <span class="words">to ${safe(v.move.place)}</span></h1>
       ${math('left', `<p>${v.move.math}</p>${button('days', 'See it day by day')}`)}
       <p class="why">${safe(v.move.why)}</p>
+      ${v.move.fill ? `<div class="bar" aria-hidden="true" style="--share:${v.move.fill.now * 100}%"><span>${v.move.fill.was > 0.02 ? `<i style="left:${(v.move.fill.was / v.move.fill.now) * 100}%"></i>` : ''}</span></div>` : ''}
       ${v.move.rest ? `<p class="rest">${safe(v.move.rest)}</p>` : ''}
       <div class="bottom">
         <p class="bank">Use your bank app. Payday can’t move money.</p>

@@ -170,6 +170,19 @@ export function createFlow(state, today, saved) {
     return 'Everything before it on your list is done.';
   }
 
+  // How full the goal is before and after this move, from 0 to 1.
+  function fill() {
+    const move = current();
+    const data = after([...now.done, move]);
+    if (move.kind === 'debt') {
+      const start = state.debts.find((d) => d.id === move.debtId).startBalance;
+      const left = balance(data, move);
+      return start ? { was: Math.max(0, 1 - (left + move.amount) / start), now: Math.max(0, 1 - left / start) } : null;
+    }
+    const goal = move.kind === 'investing' ? null : target(move);
+    return goal ? { was: Math.min(1, (data.savings - move.amount) / goal), now: Math.min(1, data.savings / goal) } : null;
+  }
+
   function rest() {
     const next = now.moves.moves.slice(1);
     return next.length ? `Next, ${list(next.map((move) => `${formatMoney(move.amount)} to ${place(move)}`))}.` : '';
@@ -289,7 +302,7 @@ export function createFlow(state, today, saved) {
       slip: slip(),
       pieces: pieces().map((piece) => ({ ...piece, amount: (piece.sign ?? '') + formatMoney(piece.amount), lines: piece.lines?.map((l) => ({ ...l, amount: formatMoney(l.amount) })) })),
       ...(step === 'ask' || step === 'edit'
-        ? { move: { amount: formatMoney(move.amount), cents: move.amount, place: place(move), why: why(), rest: rest(), math: leftMath(), most: formatMoney(mostYouCanMove(now.offer)) } }
+        ? { move: { amount: formatMoney(move.amount), cents: move.amount, place: place(move), why: why(), fill: fill(), rest: rest(), math: leftMath(), most: formatMoney(mostYouCanMove(now.offer)) } }
         : step === 'short' ? { short: short() } : { message: finished() }),
     };
   }

@@ -2,16 +2,16 @@
 name: Payday
 description: The paycheck is a slip of paper, and the last piece is the answer.
 colors:
-  ground: "#b9cad6"
-  paper: "#fbfcfd"
-  share: "#dde7ee"
+  ground: "#b0cde0"
+  paper: "#fdfdfc"
+  share: "#dce9f1"
   ink: "#14202b"
   ink-soft: "#44535f"
   copy-yellow: "#ffd23f"
   copy-yellow-soft-ink: "#4a3f10"
-  ground-dark: "#0e161d"
-  paper-dark: "#24333f"
-  share-dark: "#33495a"
+  ground-dark: "#0e1922"
+  paper-dark: "#243542"
+  share-dark: "#355067"
   ink-dark: "#edf3f7"
   ink-soft-dark: "#b3c2cd"
   copy-yellow-dark: "#f5c62e"
@@ -42,8 +42,8 @@ typography:
     fontSize: "0.875rem"
     fontWeight: 400
 rounded:
-  paper: "6px"
-  button: "8px"
+  paper: "14px"
+  button: "14px"
 spacing:
   tear: "10px"
   screen: "16px"
@@ -73,9 +73,9 @@ This is an app people use on payday, tired and one-handed. The paper gives it ty
 Cool blue-gray and white paper, with one strong yellow that means "this is your answer."
 
 - **Copy Yellow** (#ffd23f, dark #f5c62e): the instruction piece, and the label on its button. Text on it is always dark ink, in both themes.
-- **Ground** (#b9cad6, dark #0e161d): behind the paper. It also shows through the perforations.
-- **Paper** (#fbfcfd, dark #24333f): the paycheck and its pieces.
-- **Share** (#dde7ee, dark #33495a): shading that shows a piece's part of the paycheck.
+- **Ground** (#b0cde0, dark #0e1922): behind the paper, a soft sky that gets lighter toward the bottom (#9dbfd8 to #c9deea, dark #0a1219 to #15242f). It also shows through the perforations.
+- **Paper** (#fdfdfc, dark #243542): the paycheck and its pieces.
+- **Share** (#dce9f1, dark #355067): shading that shows a piece's part of the paycheck.
 - **Ink** (#14202b, dark #edf3f7) and **Soft Ink** (#44535f, dark #b3c2cd): text and smaller notes.
 
 Light or dark follows the phone's setting. There is no switch in the app.
@@ -101,11 +101,13 @@ Entering a paycheck shows one whole piece of paper with nothing torn off.
 
 ## Elevation & Depth
 
-Flat, with no shadows. The gap at the tear is what separates the answer from the paper.
+One light from above. Paper has a bright top edge and one soft shadow on the ground, tinted blue, never black in light mode. Home and the bills under it share one shadow, so they read as one sheet. Nothing on top of the paper has a shadow, except the punched days, which are shaded inside like real holes.
+
+The owner asked for a more beautiful look on 2026-12-24. Before that, the paper was flat.
 
 ## Shapes
 
-- Paper has 6px outer corners and buttons have 8px.
+- Paper and buttons have 14px corners.
 - Perforations are rows of small holes, 10px apart, between pieces.
 - Torn edges are half circles on the same 10px spacing, matching on both sides.
 
@@ -115,6 +117,8 @@ Flat, with no shadows. The gap at the tear is what separates the answer from the
 
 - **Piece:** name and due date on the left, amount on the right, at least 48px tall. Tap it to see the math right below it. Each one opens and closes on its own.
 - **Home (the number):** what's left of the slip. The number is on the paper, and the bills this check still has to pay hang below it, attached by perforations. More than three fold into one row.
+- **Days left (home):** a calendar page from this week to payday. A day that has passed is punched out of the paper, today has a ring, bill days are solid, and payday has a dotted ring. Tapping it opens the day by day view. Screen readers skip it, because the number, date and bills already say the same thing.
+- **Goal bar:** 56px tall, on the answer and in Progress. Its length is the true share of the goal. A line of perforations marks where the goal stood before this move.
 - **The two weeks:** the same sheet and the same number in the same place. The line drops at each bill as a row of tear dots. The words under the number always add up to it.
 - **Outline button:** an action that's available but not needed right now, like "I got paid" on home.
 - **Unpaid bills:** what a check couldn't reach stays on home and comes first next payday, until the person says it's paid.
@@ -151,5 +155,5 @@ Flat, with no shadows. The gap at the tear is what separates the answer from the
 ### Don't:
 
 - **Don't** use size, height or shading that misstates an amount. One exception: on the slip, a bill too thin for its own name gets one line of height.
-- **Don't** add shadows, badges or decoration to the paper.
+- **Don't** add badges or decoration to the paper. If something doesn't show a real date or amount, leave it out.
 - **Don't** use color as the only sign of anything.
