@@ -13,16 +13,16 @@ button, input { font: inherit; color: inherit; letter-spacing: inherit; }
 button { background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
 :root {
-  --sky: #9dbfd8; --ground: #b0cde0; --haze: #c9deea; --paper: #fdfdfc; --share-fill: #dce9f1; --ink: #14202b; --soft: #44535f;
+  --sky: #cfe1ee; --ground: #b0cde0; --haze: #f1f6fa; --paper: #ffffff; --share-fill: #dce9f1; --ink: #14202b; --soft: #44535f;
   --copy: #ffd23f; --copy-top: #ffdc5e; --copy-ink: #14202b; --copy-soft: #4a3f10;
   --focus: #14202b; --on-focus: #ffffff; --on-ground: #2f3d48;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --round: 14px;
+  --round: 20px;
   /* One light from above: a bright top edge and a soft shadow on the ground. */
   --edge: inset 0 1px 0 rgb(255 255 255 / 0.75);
-  --lift: 0 1px 2px rgb(28 62 88 / 0.16), 0 14px 28px -10px rgb(28 62 88 / 0.32);
-  --lift-whole: drop-shadow(0 1px 1px rgb(28 62 88 / 0.14)) drop-shadow(0 12px 14px rgb(28 62 88 / 0.18));
-  --row: 48px; --gap: 16px; --top: 20px;
+  --lift: 0 1px 2px rgb(28 62 88 / 0.10), 0 12px 32px -12px rgb(28 62 88 / 0.22);
+  --lift-whole: drop-shadow(0 1px 1px rgb(28 62 88 / 0.10)) drop-shadow(0 10px 14px rgb(28 62 88 / 0.10));
+  --row: 48px; --gap: 16px; --top: 24px;
   --holes-top: radial-gradient(circle at 5px 0, transparent 2.6px, #000 3px) 0 0 / 10px 51% repeat-x;
   --holes-bottom: radial-gradient(circle at 5px 100%, transparent 2.6px, #000 3px) 0 100% / 10px 51% repeat-x;
 }
@@ -195,7 +195,17 @@ h2 { margin: 24px 0 4px; font-size: 1rem; font-weight: 700; }
 .row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
 /* Home is what's left of the slip: the bills still attached hang below the number.
    The two parts share one shadow, so they read as one sheet. */
-.whole { flex: 1 0 auto; display: flex; flex-direction: column; filter: var(--lift-whole); }
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.cards .outline { width: 100%; margin-top: 20px; }
+.cards .day { padding-bottom: 18px; }
+.cards .goal { margin-top: 0; padding: 0; }
+.cards > .day:nth-child(2) { padding-top: 18px; }
+.cards .weeks { margin-block: 0; padding: 0; }
+.cards .weeks + .tell { margin-top: 12px; }
+.whole .day .tell { margin-bottom: -10px; }
+.whole { display: flex; flex-direction: column; filter: var(--lift-whole); }
+.whole .day { padding-top: 16px; }
+.stub:first-child { margin-top: 0; border-radius: var(--round) var(--round) 0 0; }
 .whole .day { box-shadow: var(--edge); }
 .stub { flex: none; margin-top: -3px; border-radius: 0; }
 .day:has(+ .stub) { border-radius: var(--round) var(--round) 0 0; }
@@ -319,6 +329,11 @@ main > .nav { margin-top: auto; padding-top: 16px; }
 /* An iPhone shows an empty date as a blank line, so it says what to do. */
 .line input::-webkit-date-and-time-value { text-align: left; }
 @supports (-webkit-touch-callout: none) { .line input[type=date]:invalid::before { content: "Tap to pick a date"; color: var(--soft); } }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.chip { min-height: 44px; padding: 8px 14px; border: 2px solid var(--share-fill); border-radius: 14px; background: var(--share-fill); font-weight: 600; transition: transform 140ms var(--ease-out); }
+.chip:active { transform: scale(0.97); }
+.chip[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 
 /* ---------- My plan ---------- */
 

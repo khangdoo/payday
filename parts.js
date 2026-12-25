@@ -5,6 +5,13 @@ import { ordinal, plural, sentences } from './words.js';
 // People type their own names for things, so they're shown as text, never as code.
 export const safe = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+// Enough to tell bills apart. crypto.randomUUID would crash the app wherever the
+// address isn't https, like a phone opening it over home Wi-Fi.
+export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+// The bills most people have, so nobody has to type their names.
+export const COMMON = ['Rent', 'Car payment', 'Insurance', 'Phone', 'Internet', 'Electricity', 'Credit card', 'Loan'];
+
 // A number that opens its math right below it.
 export const math = (key, content) => `<div class="explain" id="math-${key}"><div>${content}</div></div>`;
 export const toggle = (key) => `data-math aria-expanded="false" aria-controls="math-${key}"`;

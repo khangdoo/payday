@@ -79,25 +79,29 @@ export function homeScreen(app, { note, grow } = {}) {
   const change = button('go', period.foodAndGas ? 'Change amount' : 'Add food and gas', 'quiet', 'data-to="food"');
   const tell = owed.length ? ''
     : lower ? `<p class="why">This check was lower than your usual ${formatMoney(state.usualPaycheck)}.</p>${button('useLower', `Plan with ${formatMoney(lower)} from now on`)}`
-    : !app.data.reminded ? button('remind', 'Remind me on payday')
-    : app.data.seenPlan ? '' : button('go', 'Add savings and debts', 'quiet', 'data-to="plan"');
+    : '';
+  // Each offer sits with the thing it's about: the reminder with payday, the plan with the goal.
+  const quietly = !owed.length && !lower;
+  const offerReminder = quietly && !app.data.reminded;
+  const offerPlan = quietly && app.data.reminded && !app.data.seenPlan;
+  const calendar = daysLeft(days, app.today);
 
   const html = `${topLine(longDate(app.today), undoButton(app))}
-    <div class="whole"><section class="day" aria-label="Today">
+    <div class="cards"><section class="day" aria-label="Today">
       <h1 tabindex="-1"><span class="words">${above}</span>${big(Math.round(amount / 100) * 100, 'data-do="days" aria-description="Shows your money day by day"')}<span class="words">${below}</span></h1>
       ${note ? `<p class="rest">${safe(note)}</p>` : ''}
       ${why ? `<p class="why">${why}</p>` : ''}
       ${extra ? `<p class="rest">${extra}</p>` : ''}
       ${owed.map((bill) => `<div class="owed"><p class="rest">${safe(bill.name)} ${bill.name === 'Other bills' ? 'still need' : 'still needs'} ${formatMoney(bill.amount)}. It comes first next payday.</p>${button('paidRest', 'I paid it', 'quiet', `data-id="${safe(bill.id)}"`)}</div>`).join('')}
       <div class="tell">${change}${tell}</div>
-      ${goal(app.data)}
-      ${daysLeft(days, app.today)}
-      <div class="bottom actions"><button type="button" class="outline" data-do="paid">I got paid</button>${nav()}</div>
+      <button type="button" class="outline" data-do="paid">I got paid</button>
     </section>
+    <section class="day" aria-label="Your goal">${goal(app.data)}${offerPlan ? `<div class="tell">${button('go', 'Add savings and debts', 'quiet', 'data-to="plan"')}</div>` : ''}</section>
+    <div class="whole">${calendar || offerReminder ? `<div class="day">${calendar}${offerReminder ? `<div class="tell">${button('remind', 'Remind me on payday')}</div>` : ''}</div>` : ''}
     <section class="paper stub" aria-label="Bills still to come">
       ${rows.length ? `<ul>${rows.map((bill) => `<li class="piece"><button type="button" data-do="day" data-day="${bill.i}">${label({ ...bill, amount: formatMoney(bill.amount) })}</button></li>`).join('')}</ul>`
         : '<p class="piece still">No more bills before your next payday.</p>'}
-    </section></div>`;
+    </section></div></div>${nav()}`;
 
   return {
     html,

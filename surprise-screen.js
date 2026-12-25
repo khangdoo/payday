@@ -1,6 +1,6 @@
 // A bill nobody planned for: what can cover it, and how long savings takes to recover.
 import { coverSurprise, formatMoney, parseMoney, addDays } from './money.js';
-import { button, line, moneyField, topLine, safe, toggle, math } from './parts.js';
+import { button, line, moneyField, topLine, safe, toggle, math, newId } from './parts.js';
 import { monthDay, plural, sentences } from './words.js';
 
 export function surpriseScreen(app, { bill, draft, plan: from } = {}) {
@@ -65,7 +65,7 @@ export function surpriseScreen(app, { bill, draft, plan: from } = {}) {
   }
 }
 
-const withBill = (state, bill) => ({ ...state, bills: [...state.bills, { id: crypto.randomUUID(), ...bill }] });
+const withBill = (state, bill) => ({ ...state, bills: [...state.bills, { id: newId(), ...bill }] });
 
 function ask(app, draft) {
   return {

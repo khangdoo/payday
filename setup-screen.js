@@ -3,11 +3,9 @@
 // would tell people to put away money they need.
 import { newState, parseMoney, formatMoney, addDays, comingPayday, planPayday, foodFor, guessBill, billsDue } from './money.js';
 import { saveSetup, loadSetup, eraseSetup } from './store.js';
-import { button, label, line, moneyField, topLine, safe, segments, FOOD_PER } from './parts.js';
+import { button, label, line, moneyField, topLine, safe, segments, FOOD_PER, COMMON, newId } from './parts.js';
 import { monthDay, weekdayDate, list, ordinal } from './words.js';
 
-// The bills most people have, so nobody has to type their names.
-const COMMON = ['Rent', 'Car payment', 'Insurance', 'Phone', 'Internet', 'Electricity', 'Credit card', 'Loan'];
 const DEBTS = new Set(['Credit card', 'Loan']);
 
 const fresh = () => ({ step: 'paycheck', paycheck: null, nextPayday: null, bills: [] });
@@ -172,7 +170,7 @@ export function setupScreen(app) {
     }
     // "Next" on a keyboard: the day is the only thing left to answer.
     if (!day) return void app.root.querySelector('.pick button').focus();
-    const bill = { id: old?.id ?? crypto.randomUUID(), name, amount, dueDay: Number(day) };
+    const bill = { id: old?.id ?? newId(), name, amount, dueDay: Number(day) };
     if (old) draft.bills[draft.at] = bill; else draft.bills.push(bill);
     show(draft.step === 'rent' ? 'other' : 'bills');
   }

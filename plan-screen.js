@@ -1,7 +1,7 @@
 // My plan: everything the app knows, and the forms that change it. Also the
 // person's data: save a copy, bring one back, or delete it all.
 import { parseMoney, formatMoney, defaultPriorities, targetFor, addDays, comingPayday, billsDue, guessBill } from './money.js';
-import { button, label, line, topLine, safe, FOOD_PER } from './parts.js';
+import { button, label, line, topLine, safe, FOOD_PER, COMMON, newId } from './parts.js';
 import { remind } from './reminder.js';
 import { undoButton } from './home-screen.js';
 import { exportText, read } from './store.js';
@@ -118,6 +118,8 @@ const forms = {
     const next = bill && (bill.date ?? billsDue([bill], addDays(today, -1), addDays(today, 62))[0]?.due);
     return {
       title: bill ? bill.name : 'Add a bill',
+      // One tap names it, so only the amount and the day are left.
+      names: bill || draft ? [] : COMMON.filter((name) => !state.bills.some((b) => b.name === name)),
       fields: [
         { name: 'name', label: 'Name', value: bill?.name ?? draft?.name },
         { name: 'amount', label: 'Amount', type: 'money', value: bill?.amount ?? draft?.amount, hint: 'For a debt, use the smallest payment allowed.' },
@@ -127,7 +129,7 @@ const forms = {
         ...(!bill && guessOf(state) ? [{ name: 'inside', label: `It’s part of my ${formatMoney(guessOf(state).amount)} guess for other bills`, type: 'check', value: !draft }] : []),
       ],
       save(values, errors) {
-        const facts = { id: bill?.id ?? crypto.randomUUID(), name: words(values, 'name', errors), amount: money(values, 'amount', errors, { zero: false }) };
+        const facts = { id: bill?.id ?? newId(), name: words(values, 'name', errors), amount: money(values, 'amount', errors, { zero: false }) };
         if (values.monthly ? !values.day : !values.date) errors[values.monthly ? 'day' : 'date'] = values.monthly ? 'Tap the day it’s due.' : 'Pick the date it’s due.';
         // The next time that day comes around, today included.
         if (values.monthly && values.day) values.date = billsDue([{ ...facts, amount: facts.amount ?? 1, dueDay: Number(values.day) }], addDays(today, -1), addDays(today, 62))[0].due;
@@ -154,7 +156,7 @@ const forms = {
         const balance = money(values, 'balance', errors, { zero: Boolean(debt) });
         const rate = Number(values.rate.trim().replace(/%$/, ''));
         if (!values.rate.trim() || !(rate >= 0 && rate <= 1000)) errors.rate = 'Enter a percent, like 24.9.';
-        const saved = { id: debt?.id ?? crypto.randomUUID(), name: words(values, 'name', errors), balance, rate, startBalance: Math.max(debt?.startBalance ?? 0, balance ?? 0) };
+        const saved = { id: debt?.id ?? newId(), name: words(values, 'name', errors), balance, rate, startBalance: Math.max(debt?.startBalance ?? 0, balance ?? 0) };
         return { ...state, debts: debt ? state.debts.map((d) => (d === debt ? saved : d)) : [...state.debts, saved] };
       },
       remove: debt && (() => ({ ...state, debts: state.debts.filter((d) => d !== debt) })),
@@ -188,7 +190,7 @@ const forms = {
   },
 };
 
-export function editScreen(app, { item, draft }) {
+export function editScreen(app, { item, draft, added }) {
   if (item === 'priorities') return orderScreen(app);
   const [kind, id] = item.split(/:(.*)/s);
   const form = forms[kind]({ state: app.data.state, today: app.today, draft }, id);
@@ -207,14 +209,15 @@ export function editScreen(app, { item, draft }) {
     html: `${topLine('My plan', button('leave', 'Cancel'))}
       <form class="paper entry" data-submit="save" novalidate>
         <h1 tabindex="-1">${safe(form.title)}</h1>
-        ${form.note ? `<p class="note">${form.note}</p>` : ''}
+        ${form.note || added ? `<p class="note" role="status">${added ? `${safe(added)} is on your list.` : form.note}</p>` : ''}
+        ${form.names?.length ? `<div class="chips">${form.names.map((name) => button('name', name, 'chip', 'aria-pressed="false"')).join('')}</div>` : ''}
         ${form.fields.map(line).join('')}
-        <div class="actions"><button class="primary">Save</button>${form.remove ? `<div class="others">${button('remove', 'Remove')}</div>` : ''}</div>
+        <div class="actions"><button class="primary">Save</button>${form.names ? form.remove ? '' : '<div class="others"><button class="quiet" value="again">Save and add another</button></div>' : ''}${form.remove ? `<div class="others">${button('remove', 'Remove')}</div>` : ''}</div>
       </form>`,
     after: () => { const often = app.root.querySelector('[name=often]'); if (often) show(often.value); repeats(); app.focus(); return () => {}; },
     changed: (input) => { if (input.name === 'often') show(input.value); if (input.name === 'monthly') repeats(); },
     submit: {
-      save: (values) => {
+      save: (values, how) => {
         const errors = {};
         const state = form.save(values, errors);
         if (wrong(errors)) return errors;
@@ -228,11 +231,19 @@ export function editScreen(app, { item, draft }) {
         }
         app.change({ state }, 'Undo change');
         app.flow = null;
+        if (how === 'again') return void app.go('edit', { item, added: values.name.trim() });
         leave();
       },
     },
     do: {
       leave,
+      name: (pressed) => {
+        app.root.querySelectorAll('.chip').forEach((chip) => chip.setAttribute('aria-pressed', chip === pressed));
+        const input = app.root.querySelector('[name=name]');
+        input.value = pressed.textContent;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        app.root.querySelector('[name=amount]').focus();
+      },
       remove: () => { app.change({ state: form.remove() }, 'Undo remove'); app.flow = null; leave(); },
     },
   };
