@@ -37,8 +37,13 @@ export function banksScreen(app, { message, sure, set } = {}) {
       try {
         const bank = app.data.banks.find((each) => each.id === id);
         let news = await update(id, bank.cursor ?? null);
-        // A new connection takes the bank a few seconds to fill.
-        for (let tries = 0; news.waiting && tries < 8; tries++) { await wait(2000); news = await update(id, bank.cursor ?? null); }
+        // A new connection takes a few seconds to fill, and can say it's finished
+        // before it is. So it's read until two reads in a row bring the same purchases.
+        for (let tries = 0, before = 0; !bank.cursor && tries < 8 && !(news.complete && before && before === news.added.length); tries++) {
+          before = news.added.length;
+          await wait(2000);
+          news = await update(id, null);
+        }
         waiting ||= !news.complete;
         const banks = app.data.banks.map((each) => (each.id === id ? { ...each, cursor: news.cursor, accounts: news.accounts, on: app.today, again: false } : each));
         const { spending } = app.data;
