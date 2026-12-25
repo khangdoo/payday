@@ -306,7 +306,19 @@ main > .nav { margin-top: auto; padding-top: 16px; }
 .pick legend { padding: 0 8px 6px; font-weight: 600; }
 .pick button { min-height: 44px; border-radius: 14px; text-align: center; font-weight: 600; font-size: min(1.0625rem, 5vw); transition: transform 140ms var(--ease-out); }
 .pick button:active { transform: scale(0.94); background: var(--share-fill); }
-.pick :is([aria-current], [aria-pressed=true]) { background: var(--ink); color: var(--paper); }
+.pick :is([aria-current=true], [aria-pressed=true], :checked + span) { background: var(--ink); color: var(--paper); }
+
+.pick[hidden], .actions[hidden] { display: none; }
+.pick label { position: relative; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pick span { display: grid; place-items: center; min-height: 44px; border-radius: 14px; font-weight: 600; font-size: min(1.0625rem, 5vw); }
+.pick :focus-visible + span { outline: 3px solid var(--focus); outline-offset: -1px; }
+.pick .wrong { grid-column: 1 / -1; padding: 0 8px; }
+@media (forced-colors: active) { .pick :checked + span { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
+
+/* An iPhone shows an empty date as a blank line, so it says what to do. */
+.line input::-webkit-date-and-time-value { text-align: left; }
+@supports (-webkit-touch-callout: none) { .line input[type=date]:invalid::before { content: "Tap to pick a date"; color: var(--soft); } }
 
 /* ---------- My plan ---------- */
 

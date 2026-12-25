@@ -24,6 +24,7 @@ const localToday = () => {
 };
 
 const started = load();
+let outdated = false; // a newer version is ready
 let screen, stop = () => {}, shownAt = -Infinity, name = '', params = {};
 
 export const app = {
@@ -66,6 +67,7 @@ export const app = {
 
   // Home is whatever matters now: setup, a payday that's due, or the everyday number.
   home(options) {
+    if (outdated) return location.reload();
     if (app.broken !== undefined) return app.go('broken', {}, options);
     if (!app.data) return app.go('setup', {}, options);
     const { period, flow, again } = app.data;
@@ -146,7 +148,8 @@ root.addEventListener('submit', (event) => {
   form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
   const entries = Object.entries(errors);
   for (const [field, words] of entries.reverse()) {
-    const input = form.elements[field];
+    const found = form.elements[field];
+    const input = found.id ? found : found[0]; // a set of days is many inputs
     document.getElementById(`${input.id}-error`).textContent = words;
     input.setAttribute('aria-invalid', 'true');
     input.closest('details')?.setAttribute('open', '');
@@ -163,6 +166,17 @@ function complain(note, input, words) {
   input.select();
 }
 
+// A phone's keyboard can cover the days to tap. While it's open, the amount moves
+// to the top, so the days show between it and the keyboard.
+const seen = window.visualViewport;
+seen?.addEventListener('resize', () => {
+  const covered = innerHeight - seen.height;
+  const typing = document.activeElement?.closest('.field, .line');
+  const open = seen.scale < 1.05 && covered > 120 && typing && root.querySelector('.pick:not([hidden])');
+  root.style.paddingBottom = open ? `${covered + 16}px` : '';
+  if (open) scrollTo({ top: scrollY + typing.getBoundingClientRect().top - 12 });
+});
+
 // Tapping an amount that's filled in selects it, so typing replaces it.
 root.addEventListener('focusin', ({ target }) => { if (target.matches('.field input')) requestAnimationFrame(() => target.select()); });
 
@@ -170,7 +184,7 @@ root.addEventListener('focusin', ({ target }) => { if (target.matches('.field in
 root.addEventListener('input', ({ target }) => {
   target.removeAttribute('aria-invalid');
   screen.typed?.(target);
-  const wrong = document.getElementById(`${target.id}-error`);
+  const wrong = document.getElementById(`field-${target.name}-error`);
   if (wrong) wrong.textContent = '';
   if (target.form) clearNote(target.form);
 });
@@ -197,4 +211,15 @@ app.home({ first: true });
 
 // Keeps a copy of the app on the device, so it opens with no signal. Browsers only
 // allow this on localhost or an https address.
-navigator.serviceWorker?.register('sw.js').catch(() => {});
+navigator.serviceWorker?.register('sw.js').then((kept) => {
+  // An app left open looks for a new version each time someone comes back to it.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) kept.update().catch(() => {}); });
+}).catch(() => {});
+
+// A new version shows by itself. If someone is typing, it waits until they're done.
+if (navigator.serviceWorker?.controller) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    outdated = true;
+    if (!root.querySelector('form')) location.reload();
+  });
+}

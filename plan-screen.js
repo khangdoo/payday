@@ -121,16 +121,17 @@ const forms = {
       fields: [
         { name: 'name', label: 'Name', value: bill?.name ?? draft?.name },
         { name: 'amount', label: 'Amount', type: 'money', value: bill?.amount ?? draft?.amount, hint: 'For a debt, use the smallest payment allowed.' },
-        { name: 'date', label: 'Next due', type: 'date', value: next ?? draft?.date, min: bill ? undefined : today },
+        { name: 'day', label: 'Tap the day it’s due', type: 'monthday', value: bill?.dueDay ?? (Number((bill?.date ?? draft?.date)?.slice(8)) || undefined) },
+        { name: 'date', label: 'When it’s due', type: 'date', value: next ?? draft?.date, min: bill ? undefined : today },
         { name: 'monthly', label: 'Repeats every month', type: 'check', value: draft ? draft.monthly : !bill?.date },
         ...(!bill && guessOf(state) ? [{ name: 'inside', label: `It’s part of my ${formatMoney(guessOf(state).amount)} guess for other bills`, type: 'check', value: !draft }] : []),
       ],
       save(values, errors) {
         const facts = { id: bill?.id ?? crypto.randomUUID(), name: words(values, 'name', errors), amount: money(values, 'amount', errors, { zero: false }) };
-        if (!values.date) errors.date = 'Pick the next date it’s due.';
-        // Editing an amount keeps "the 31st" even when this month is shorter.
-        const day = values.date === next && bill?.dueDay ? bill.dueDay : Number(values.date.slice(8));
-        const saved = values.monthly ? { ...facts, dueDay: day } : { ...facts, date: values.date };
+        if (values.monthly ? !values.day : !values.date) errors[values.monthly ? 'day' : 'date'] = values.monthly ? 'Tap the day it’s due.' : 'Pick the date it’s due.';
+        // The next time that day comes around, today included.
+        if (values.monthly && values.day) values.date = billsDue([{ ...facts, amount: facts.amount ?? 1, dueDay: Number(values.day) }], addDays(today, -1), addDays(today, 62))[0].due;
+        const saved = values.monthly ? { ...facts, dueDay: Number(values.day) } : { ...facts, date: values.date };
         // Moving a bill out of the guess, so it isn't counted twice.
         if (values.inside && values.monthly) return withGuess({ ...state, bills: [...state.bills, saved] }, guessOf(state).amount - saved.amount);
         return { ...state, bills: bill ? state.bills.map((b) => (b === bill ? saved : b)) : [...state.bills, saved] };
@@ -195,6 +196,13 @@ export function editScreen(app, { item, draft }) {
   const show = (often) => form.fields.forEach(({ name, on }) => {
     if (on) app.root.querySelector(`[name="${name}"]`).closest('.line').hidden = !on.includes(often);
   });
+  // A monthly bill needs a day. A one-time bill needs a date. Never both.
+  const repeats = () => {
+    const box = app.root.querySelector('[name=monthly]');
+    if (!box) return;
+    app.root.querySelector('[data-line=day]').hidden = !box.checked;
+    app.root.querySelector('[name=date]').closest('.line').hidden = box.checked;
+  };
   return {
     html: `${topLine('My plan', button('leave', 'Cancel'))}
       <form class="paper entry" data-submit="save" novalidate>
@@ -203,8 +211,8 @@ export function editScreen(app, { item, draft }) {
         ${form.fields.map(line).join('')}
         <div class="actions"><button class="primary">Save</button>${form.remove ? `<div class="others">${button('remove', 'Remove')}</div>` : ''}</div>
       </form>`,
-    after: () => { const often = app.root.querySelector('[name=often]'); if (often) show(often.value); app.focus(); return () => {}; },
-    changed: (input) => { if (input.name === 'often') show(input.value); },
+    after: () => { const often = app.root.querySelector('[name=often]'); if (often) show(often.value); repeats(); app.focus(); return () => {}; },
+    changed: (input) => { if (input.name === 'often') show(input.value); if (input.name === 'monthly') repeats(); },
     submit: {
       save: (values) => {
         const errors = {};

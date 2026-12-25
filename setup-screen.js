@@ -108,8 +108,8 @@ export function setupScreen(app) {
         <p class="note" id="note" aria-live="polite">${DEBTS.has(name) ? 'Use the smallest payment allowed each month.' : 'What you pay each month.'}</p>
         <button class="sr" tabindex="-1" aria-hidden="true">Next</button>
         ${dayGrid(bill ? 'Day it’s due' : 'Tap the day it’s due', (day) => `value="${day}" ${bill?.dueDay === day ? 'aria-current="true"' : ''}`)}
-        ${bill ? `<div class="actions"><button class="primary" value="${bill.dueDay}">Save</button><div class="others">${draft.step === 'rent' ? button('noRent', 'I don’t pay any') : button('remove', 'Remove')}</div></div>`
-          : draft.step === 'rent' ? `<div class="others">${button('noRent', 'I don’t pay any')}</div>` : ''}</form>`,
+        <div class="actions" ${bill ? '' : 'hidden'}><button class="primary" value="${bill?.dueDay ?? ''}">Save</button></div>
+        ${draft.step === 'rent' ? `<div class="others">${button('noRent', 'I don’t pay any')}</div>` : bill ? `<div class="others">${button('remove', 'Remove')}</div>` : ''}</form>`,
       };
     },
     food: () => {
@@ -160,7 +160,16 @@ export function setupScreen(app) {
     const name = (old?.name ?? (draft.name || values.name)).trim();
     const amount = parseMoney(values.amount);
     if (!name) return { name: 'Give this bill a name.' };
-    if (!amount) return 'Enter a dollar amount, like 850.';
+    if (!amount) {
+      // The day is kept, so it isn't asked for twice.
+      const save = app.root.querySelector('.actions .primary');
+      if (day) {
+        app.root.querySelectorAll('.pick button').forEach((el) => el.setAttribute('aria-current', el.value === day));
+        save.value = day;
+        save.parentElement.hidden = false;
+      }
+      return 'Enter a dollar amount, like 850.';
+    }
     // "Next" on a keyboard: the day is the only thing left to answer.
     if (!day) return void app.root.querySelector('.pick button').focus();
     const bill = { id: old?.id ?? crypto.randomUUID(), name, amount, dueDay: Number(day) };

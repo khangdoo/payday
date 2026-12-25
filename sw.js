@@ -1,6 +1,6 @@
 // Keeps the app working with no signal. It only stores the app's own files. A
 // person's data is never in here: that stays in the browser's storage.
-const CACHE = 'payday-app-7';
+const CACHE = 'payday-app-8';
 const FILES = [
   './', 'index.html', 'payday.css', 'manifest.webmanifest', 'fonts/archivo-latin.woff2',
   'app.js', 'store.js', 'money.js', 'words.js', 'parts.js', 'slip.js', 'payday-flow.js',
@@ -9,7 +9,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES.map((file) => new Request(file, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -24,7 +24,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
   const kept = () => caches.match(request, { ignoreSearch: request.mode === 'navigate' });
-  const fresh = fetch(request).then(async (response) => {
+  // Always asks the site if there's a newer file, or the browser may reuse an old one.
+  const fresh = fetch(request.url, { cache: 'no-cache' }).then(async (response) => {
     if (response.ok) await (await caches.open(CACHE)).put(request, response.clone());
     return response;
   });

@@ -1,6 +1,6 @@
 // The small pieces of HTML every screen shares.
 import { formatMoney, weeksCovered } from './money.js';
-import { plural, sentences } from './words.js';
+import { ordinal, plural, sentences } from './words.js';
 
 // People type their own names for things, so they're shown as text, never as code.
 export const safe = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -56,13 +56,17 @@ export const FOOD_PER = [['week', 'Week'], ['payday', 'Payday'], ['month', 'Mont
 // One labeled line in a form. Types: money, text, date, percent, day, choice, check.
 export function line({ name, label, type = 'text', value, options, min, max, hint }) {
   if (type === 'segments') return segments(name, label, options, value);
+  // A day of the month is tapped, never typed or hunted for in a date picker.
+  if (type === 'monthday') {
+    return `<fieldset class="pick" data-line="${name}"><legend>${label}</legend>${Array.from({ length: 31 }, (_, i) => `<label><input type="radio" id="field-${name}${i ? `-${i + 1}` : ''}" name="${name}" value="${i + 1}" ${value === i + 1 ? 'checked' : ''} aria-label="The ${ordinal(i + 1)}" aria-describedby="field-${name}-error"><span>${i + 1}</span></label>`).join('')}<p class="wrong" id="field-${name}-error"></p></fieldset>`;
+  }
   if (type === 'check') return `<label class="line check"><input type="checkbox" name="${name}" ${value ? 'checked' : ''}><span>${label}</span></label>`;
   const id = `field-${name}`;
   const about = `aria-describedby="${id}-error${hint ? ` ${id}-hint` : ''}"`;
   const input = type === 'choice'
     ? `<select id="${id}" name="${name}" ${about}>${options.map(([key, words]) => `<option value="${key}" ${key === value ? 'selected' : ''}>${words}</option>`).join('')}</select>`
     : type === 'date'
-      ? `<input id="${id}" name="${name}" type="date" ${about} value="${value ?? ''}" ${min ? `min="${min}"` : ''} ${max ? `max="${max}"` : ''}>`
+      ? `<input id="${id}" name="${name}" type="date" required ${about} value="${value ?? ''}" ${min ? `min="${min}"` : ''} ${max ? `max="${max}"` : ''}>`
       : `<span class="typed">${type === 'money' ? '<span aria-hidden="true">$</span>' : ''}<input id="${id}" name="${name}" ${about} autocomplete="off"
           ${type === 'text' ? 'maxlength="40"' : `inputmode="${type === 'day' ? 'numeric' : 'decimal'}"`} value="${type === 'money' ? plain(value) : safe(value ?? '')}">${type === 'percent' ? '<span aria-hidden="true">%</span>' : ''}</span>`;
   return `<div class="line"><label for="${id}">${label}</label>${input}${hint ? `<p class="hint-line" id="${id}-hint">${hint}</p>` : ''}<p class="wrong" id="${id}-error"></p></div>`;
