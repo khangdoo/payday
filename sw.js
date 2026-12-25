@@ -5,7 +5,7 @@ const FILES = [
   './', 'index.html', 'payday.css', 'manifest.webmanifest', 'fonts/archivo-latin.woff2',
   'app.js', 'store.js', 'money.js', 'words.js', 'parts.js', 'bills.js', 'slip.js', 'payday-flow.js',
   'payday-screen.js', 'home-screen.js', 'progress-screen.js', 'surprise-screen.js', 'setup-screen.js', 'tour-screen.js', 'plan-screen.js', 'reminder.js',
-  'spending.js', 'bank-pdf.js', 'spending-screen.js', 'profile-screen.js', 'worth.js', 'worth-screen.js', 'bank-link.js', 'banks-screen.js',
+  'spending.js', 'bank-pdf.js', 'spending-screen.js', 'profile-screen.js', 'worth.js', 'worth-screen.js', 'bank-link.js', 'banks-screen.js', 'bank-fill.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable.png', 'icons/apple-touch-icon.png',
 ];
 

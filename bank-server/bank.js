@@ -39,7 +39,7 @@ export const purchase = (t) => ({ id: t.transaction_id, date: t.authorized_date 
 // Plaid counts money out as positive. Pending ones can still change, so they wait.
 const isPurchase = (t) => !t.pending && t.amount > 0;
 export const account = ({ account_id: id, name, type, subtype, balances }) => ({
-  id, name: String(name).slice(0, 60), kind: type === 'credit' ? 'card' : subtype === 'savings' ? 'savings' : subtype === 'checking' ? 'checking' : type === 'loan' ? 'loan' : 'other', cents: cents(balances?.current),
+  id, name: String(name).slice(0, 60), kind: type === 'credit' ? 'card' : ['savings', 'money market'].includes(subtype) ? 'savings' : ['investment', 'brokerage'].includes(type) ? 'investing' : subtype === 'checking' ? 'checking' : type === 'loan' ? 'loan' : 'other', cents: cents(balances?.current),
 });
 
 // ---------- The server part ----------

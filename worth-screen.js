@@ -2,6 +2,7 @@
 import { formatMoney, dayByDay, daysBetween, parseMoney } from './money.js';
 import { button, label, line, math, newId, safe, segments, toggle, topLine } from './parts.js';
 import { undoButton } from './home-screen.js';
+import { without } from './bank-fill.js';
 import { NOTHING, changeOf, worthOf } from './worth.js';
 import { fullDate, monthDay, sentences, shortDate } from './words.js';
 
@@ -15,9 +16,12 @@ export function moved(app) {
   return `${change.amount > 0 ? 'Up' : 'Down'} ${whole(Math.abs(change.amount))} ${change.since === app.today ? 'today' : `since ${since(change.since, app.today)}`}`;
 }
 
+const BANK = 'from your bank';
+const fromBank = (app, account) => (app.data.banks ?? []).some((bank) => bank.accounts.some((each) => each.id === account));
+
 export function worthScreen(app, { item } = {}) {
   if (item) return thingScreen(app, item);
-  const { state } = app.data;
+  const { state, filled } = app.data;
   const { things } = app.data.worth ?? NOTHING;
   const { have, owe, total } = worthOf(app.data);
   const debts = state.debts.filter((debt) => debt.balance > 0);
@@ -38,11 +42,11 @@ export function worthScreen(app, { item } = {}) {
         ${trend(app)}
       </section>
       <section class="day" aria-label="What you have"><h2 class="small">What you have</h2><ul class="parts">
-        ${row('savings', 'Savings', state.savings)}${row('investing', 'Investing', state.invested)}
-        ${things.map((thing) => row(`thing:${thing.id}`, thing.name, thing.amount, daysBetween(thing.on, app.today) > 30 ? `from ${since(thing.on, app.today)}` : '')).join('')}
+        ${row('savings', 'Savings', state.savings, filled?.savings ? BANK : '')}${row('investing', 'Investing', state.invested, filled?.invested ? BANK : '')}
+        ${things.map((thing) => row(`thing:${thing.id}`, thing.name, thing.amount, thing.auto && fromBank(app, thing.account) ? BANK : daysBetween(thing.on, app.today) > 30 ? `from ${since(thing.on, app.today)}` : '')).join('')}
         ${add('new', 'Add something you have')}</ul></section>
       <section class="day" aria-label="What you owe"><h2 class="small">What you owe</h2><ul class="parts">
-        ${debts.map((debt) => row(`debt:${debt.id}`, debt.name, debt.balance)).join('')}
+        ${debts.map((debt) => row(`debt:${debt.id}`, debt.name, debt.balance, debt.auto && fromBank(app, debt.account) ? BANK : '')).join('')}
         ${add('debt:new', 'Add a debt')}</ul></section>
       </div>`,
     do: {
@@ -100,7 +104,7 @@ function thingScreen(app, item) {
         <h1 tabindex="-1">${thing ? safe(thing.name) : 'What do you have?'}</h1>
         ${thing ? '' : segments('kind', 'What it is', KINDS, first)}
         <div data-name ${!thing && first !== 'other' ? 'hidden' : ''}>${line({ name: 'name', label: 'Name', value: thing?.name })}</div>
-        ${line({ name: 'amount', label: 'What it’s worth now', type: 'money', value: thing ? thing.amount : first === 'Checking' ? guess : null, hint: thing ? hints[thing.name] && thing.name !== 'Checking' ? hints[thing.name] : ' ' : hints[first] || ' ' })}
+        ${line({ name: 'amount', label: 'What it’s worth now', type: 'money', value: thing ? thing.amount : first === 'Checking' ? guess : null, hint: thing?.auto && fromBank(app, thing.account) ? 'This comes from your bank. If you change it, your bank won’t update it anymore.' : thing ? hints[thing.name] && thing.name !== 'Checking' ? hints[thing.name] : ' ' : hints[first] || ' ' })}
         <div class="actions"><button class="primary">Save</button>${thing ? `<div class="others">${button('remove', 'Remove')}</div>` : ''}</div>
       </form>`,
     back: () => { back(); return true; },
@@ -121,10 +125,10 @@ function thingScreen(app, item) {
         if (amount === null) errors.amount = 'Enter a dollar amount, like 850.';
         if (!name) errors.name = 'Give it a name.';
         if (Object.keys(errors).length) return errors;
-        const saved = { id: thing?.id ?? newId(), name, amount, on: app.today };
+        const saved = { id: thing?.id ?? newId(), name, amount, on: app.today, ...(thing?.account && { account: thing.account, auto: Boolean(thing.auto) && amount === thing.amount }) };
         save(thing ? worth.things.map((each) => (each === thing ? saved : each)) : [...worth.things, saved], thing ? 'Undo change' : 'Undo add');
       },
     },
-    do: { back, remove: () => save(worth.things.filter((each) => each !== thing), 'Undo remove') },
+    do: { back, remove: () => { app.change({ worth: { ...worth, things: worth.things.filter((each) => each !== thing) }, ...without(app.data.filled, thing.account) }, 'Undo remove'); back(); } },
   };
 }

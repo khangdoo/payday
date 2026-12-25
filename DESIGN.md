@@ -128,7 +128,7 @@ The owner asked for a more beautiful look on 2026-12-24. Before that, the paper 
 - **Bank files:** CSV, OFX or PDF, several at once, all read on the device. A PDF is checked against the statement's own balances, and the app says so when they don't match.
 - **Bills from a bank file:** they go on the list by themselves, then a card shows what was added. A bill changed or removed by hand is never changed back. One undo takes back the whole file.
 - **Net worth:** one row in home's goal card opens it. Below zero, home shows how it's moving, not the number. Listing something someone already had is never shown as a gain. The line steps, because the total only changes when something happens.
-- **Banks (test only):** pretend banks, on the computer running `serve.js`. The live app has no server and shows no bank button. Real banks wait for a hosted server, a privacy policy and a security review.
+- **Banks (test only):** pretend banks, on the computer running `serve.js`. The live app has no server and shows no bank button. Balances fill in savings, investing, debts and net worth; anything changed by hand stays as typed. Real banks wait for a hosted server, a privacy policy and a security review.
 - **Spending:** the total, then each category with a thin bar showing its share. Neutral words only ("$12 more than the month before"), never good or bad.
 - **The walkthrough:** four pages, one idea each, told with one made-up paycheck, then a page that asks a name. Swipe or tap. Skip is always there, and My plan can play it again. Each picture plays once.
 - **Asking a name:** at the end of the walkthrough, or once on home. "Not now" is remembered.

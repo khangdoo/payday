@@ -8,6 +8,7 @@ import { badge } from './profile-screen.js';
 import { remind } from './reminder.js';
 import { undoButton } from './home-screen.js';
 import { NOTHING } from './worth.js';
+import { UNFILLED, rateWords, without } from './bank-fill.js';
 import { exportText, read } from './store.js';
 import { monthDay, ordinal, plural } from './words.js';
 
@@ -38,7 +39,7 @@ export function planScreen(app) {
         + row('food', { name: 'Food and gas', note: `each ${state.foodPer ?? 'payday'}`, amount: formatMoney(state.foodAndGas) }))}
       ${group('Bills', waiting(state).map((bill) => row(bill.guess ? 'other' : `bill:${bill.id}`, { name: bill.name, note: bill.guess ? 'your guess, each month' : bill.rest ? 'from last time' : bill.date ? `once, ${monthDay(bill.date)}` : `the ${ordinal(bill.dueDay)}`, amount: formatMoney(bill.amount) })).join('') + add('bills', 'Add bills') + `<li class="piece add"><button type="button" data-do="go" data-to="spending">Find them in a bank file</button></li>` + (guessOf(state) ? '' : add('other', 'Add one guess for the rest')))}
       ${group('Savings and debts', row('savings', { name: 'Savings', amount: formatMoney(state.savings) })
-        + state.debts.filter((debt) => debt.balance > 0).map((debt) => row(`debt:${debt.id}`, { name: debt.name, note: `${debt.rate}% interest`, amount: formatMoney(debt.balance) })).join('') + add('debt:new', 'Add a debt'))}
+        + state.debts.filter((debt) => debt.balance > 0).map((debt) => row(`debt:${debt.id}`, { name: debt.name, note: rateWords(debt), amount: formatMoney(debt.balance) })).join('') + add('debt:new', 'Add a debt'))}
       ${group('Where extra money goes, in order', state.priorities.map((p) => {
         const target = targetFor(state, p);
         return row('priorities', { name: p.name, amount: p.kind === 'debt' ? `${state.highInterestRate}% and up` : target === null ? 'No limit' : formatMoney(Math.round(target / 100) * 100) });
@@ -62,6 +63,8 @@ const words = (values, name, errors) => {
 };
 const dayOf = (text) => (/^\d{1,2}$/.test(text.trim()) && +text >= 1 && +text <= 31 ? +text : null);
 const wrong = (errors) => Object.keys(errors).length > 0;
+
+const BY_HAND = 'This comes from your bank. If you change it, your bank won’t update it anymore.';
 
 // Each form: what to ask, and how the answers change the plan.
 const forms = {
@@ -104,15 +107,15 @@ const forms = {
     save: (values, errors) => ({ ...state, foodAndGas: money(values, 'food', errors), foodPer: values.per }),
   }),
 
-  savings: ({ state }) => ({
+  savings: ({ state, filled }) => ({
     title: 'Savings',
-    fields: [{ name: 'savings', label: 'What’s in savings now', type: 'money', value: state.savings }],
+    fields: [{ name: 'savings', label: 'What’s in savings now', type: 'money', value: state.savings, hint: filled?.savings ? BY_HAND : undefined }],
     save: (values, errors) => ({ ...state, savings: money(values, 'savings', errors) }),
   }),
 
-  investing: ({ state }) => ({
+  investing: ({ state, filled }) => ({
     title: 'Investing',
-    fields: [{ name: 'invested', label: 'What it’s worth now', type: 'money', value: state.invested, hint: 'Money you move with this app is added by itself.' }],
+    fields: [{ name: 'invested', label: 'What it’s worth now', type: 'money', value: state.invested, hint: filled?.invested ? BY_HAND : 'Money you move with this app is added by itself.' }],
     save: (values, errors) => ({ ...state, invested: money(values, 'invested', errors) }),
   }),
 
@@ -150,21 +153,21 @@ const forms = {
     };
   },
 
-  debt: ({ state }, id) => {
+  debt: ({ state, linked }, id) => {
     const debt = state.debts.find((d) => String(d.id) === id);
     return {
       title: debt ? debt.name : 'Add a debt',
       note: 'Add its smallest payment as a bill too, so it’s always covered.',
       fields: [
         { name: 'name', label: 'Name', value: debt?.name },
-        { name: 'balance', label: 'What you owe', type: 'money', value: debt?.balance },
-        { name: 'rate', label: 'Interest rate', type: 'percent', value: debt?.rate, hint: 'It’s on your statement, often called APR.' },
+        { name: 'balance', label: 'What you owe', type: 'money', value: debt?.balance, hint: debt?.auto && linked(debt.account) ? BY_HAND : undefined },
+        { name: 'rate', label: 'Interest rate', type: 'percent', value: debt?.noRate ? '' : debt?.rate, hint: `${debt?.guess ? 'This is a guess. The real one is' : 'It’s'} on your statement, often called APR.` },
       ],
       save(values, errors) {
         const balance = money(values, 'balance', errors, { zero: Boolean(debt) });
         const rate = Number(values.rate.trim().replace(/%$/, ''));
         if (!values.rate.trim() || !(rate >= 0 && rate <= 1000)) errors.rate = 'Enter a percent, like 24.9.';
-        const saved = { id: debt?.id ?? newId(), name: words(values, 'name', errors), balance, rate, startBalance: Math.max(debt?.startBalance ?? 0, balance ?? 0) };
+        const saved = { id: debt?.id ?? newId(), name: words(values, 'name', errors), balance, rate, startBalance: Math.max(debt?.startBalance ?? 0, balance ?? 0), ...(debt?.account && { account: debt.account, auto: Boolean(debt.auto) && balance === debt.balance }) };
         return { ...state, debts: debt ? state.debts.map((d) => (d === debt ? saved : d)) : [...state.debts, saved] };
       },
       remove: debt && (() => ({ ...state, debts: state.debts.filter((d) => d !== debt) })),
@@ -202,7 +205,7 @@ export function editScreen(app, { item, draft, walk, from }) {
   if (item === 'priorities') return orderScreen(app);
   if (item === 'bills') return addBills(app, walk);
   const [kind, id] = item.split(/:(.*)/s);
-  const form = forms[kind]({ state: app.data.state, today: app.today, draft }, id);
+  const form = forms[kind]({ state: app.data.state, today: app.today, draft, filled: app.data.filled, linked: (account) => (app.data.banks ?? []).some((bank) => bank.accounts.some((each) => each.id === account)) }, id);
   const leave = () => (app.data.again && item === 'savings' ? app.home() : from ? app.go(from) : form.back ? app.go('edit', { item: form.back }) : app.go('plan'));
   const show = (often) => form.fields.forEach(({ name, on }) => {
     if (on) app.root.querySelector(`[name="${name}"]`).closest('.line').hidden = !on.includes(often);
@@ -239,7 +242,11 @@ export function editScreen(app, { item, draft, walk, from }) {
         // Entered by hand the first time, this was there before the app was. It isn't a gain.
         const worth = app.data.worth ?? NOTHING;
         const hand = { savings: 'savings', investing: 'invested' }[item];
-        app.change({ state, ...(hand && { worth: { ...worth, known: [...new Set([...worth.known, hand])] } }) }, 'Undo change');
+        const typed = hand && state[hand] !== app.data.state[hand];
+        app.change({
+          state, ...(hand && { worth: { ...worth, known: [...new Set([...worth.known, hand])] } }),
+          ...(typed && app.data.filled?.[hand] && { filled: { ...UNFILLED, ...app.data.filled, [hand]: false } }),
+        }, 'Undo change');
         app.flow = null;
         leave();
       },
@@ -250,7 +257,8 @@ export function editScreen(app, { item, draft, walk, from }) {
         // A bill from a bank file that's removed stays removed when the next file comes in.
         const { spending } = app.data;
         const { who } = app.data.state.bills.find((b) => item === `bill:${b.id}`) ?? {};
-        app.change({ state: form.remove(), ...(who && spending ? { spending: { ...spending, no: [...new Set([...spending.no, who])] } } : {}) }, 'Undo remove'); app.flow = null; leave();
+        const { account } = app.data.state.debts.find((d) => item === `debt:${d.id}`) ?? {};
+        app.change({ state: form.remove(), ...without(app.data.filled, account), ...(who && spending ? { spending: { ...spending, no: [...new Set([...spending.no, who])] } } : {}) }, 'Undo remove'); app.flow = null; leave();
       },
     },
   };

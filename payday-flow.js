@@ -174,7 +174,7 @@ export function createFlow(state, today, saved) {
       const highest = Math.max(...state.debts.filter((d) => d.balance > 0).map((d) => d.rate));
       const left = balance(data, move);
       return sentences(
-        `Its ${debt.rate}% interest is your ${debt.rate === highest ? 'highest' : 'next highest'} rate.`,
+        debt.guess ? `Cards like this usually have high interest, so paying it down saves you money.` : `Its ${debt.rate}% interest is your ${debt.rate === highest ? 'highest' : 'next highest'} rate.`,
         left ? `This leaves ${formatMoney(left)} to pay.` : 'This pays it off.',
       );
     }

@@ -1,11 +1,12 @@
 // Connected banks. TEST VERSION, with pretend banks only.
 import { formatMoney } from './money.js';
-import { button, label, safe, topLine } from './parts.js';
+import { button, label, newId, safe, topLine } from './parts.js';
 import { planFound } from './plan-screen.js';
 import { connect, disconnect, loosen, merge, update } from './bank-link.js';
+import { fill, release } from './bank-fill.js';
 import { monthDay, plural, sentences } from './words.js';
 
-const KIND = { checking: 'checking', savings: 'savings', card: 'card, owed', loan: 'loan, owed', other: '' };
+const KIND = { checking: 'checking', savings: 'savings', investing: 'investing', card: 'card, owed', loan: 'loan, owed', other: '' };
 const TEST = '<p class="rest">This is a test. It only works with pretend banks.</p>';
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -32,6 +33,7 @@ export function banksScreen(app, { message, sure, set } = {}) {
 
   const bringIn = async (ids) => {
     let added = 0, set, waiting = false;
+    const first = !app.data.filled;
     const wrong = [];
     for (const id of ids) {
       try {
@@ -49,17 +51,19 @@ export function banksScreen(app, { message, sure, set } = {}) {
         const { spending } = app.data;
         const next = merge(spending?.rows ?? [], news, banks.some((each) => each.accounts.some((account) => account.kind === 'card')), id);
         added += next.added;
-        if (!next.rows.length) { settle(app, { banks }); continue; }
+        settle(app, { banks });
+        settle(app, fill(app.data, app.today, newId));
+        if (!next.rows.length) continue;
         const found = { rows: next.rows, rules: spending?.rules ?? {}, no: spending?.no ?? [] };
         const planned = planFound(app, found);
         if (planned.set.added.length || planned.set.changed.length) set = planned.set;
-        settle(app, { banks, spending: found, state: planned.state });
+        settle(app, { spending: found, state: planned.state });
       } catch (error) {
         wrong.push(error.message);
         if (error.code === 'ITEM_LOGIN_REQUIRED') settle(app, { banks: app.data.banks.map((each) => (each.id === id ? { ...each, again: true } : each)) });
       }
     }
-    const news = wrong.length < ids.length && sentences(added ? `Added ${plural(added, 'purchase')}.` : 'You’re up to date.', set?.added.length && `Set up ${plural(set.added.length, 'bill')} that ${set.added.length === 1 ? 'repeats' : 'repeat'}.`, waiting && 'Older months may take another minute, so update again soon.');
+    const news = wrong.length < ids.length && sentences(added ? `Added ${plural(added, 'purchase')}.` : 'You’re up to date.', set?.added.length && `Set up ${plural(set.added.length, 'bill')} that ${set.added.length === 1 ? 'repeats' : 'repeat'}.`, first && app.data.filled && 'Your savings, debts and net worth now use these balances.', waiting && 'Older months may take another minute, so update again soon.');
     return { message: sentences(news, ...wrong), set };
   };
 
@@ -79,7 +83,7 @@ export function banksScreen(app, { message, sure, set } = {}) {
         ${banks.length ? '' : '<p class="why">Your spending and bills fill in by themselves, with no files to download.</p>'}
         ${TEST}
         ${banks.length ? '' : '<ol class="steps"><li>You sign in to your bank in Plaid’s window. This app never sees your password.</li><li>It can read purchases and balances. It can’t move money.</li><li>You can disconnect at any time.</li></ol>'}
-        ${set?.added.length || set?.changed.length ? `<div class="tell">${button('bills', 'See your bills')}</div>` : ''}
+        ${banks.some((bank) => bank.accounts.length) ? `<div class="tell">${set?.added.length || set?.changed.length ? `${button('bills', 'See your bills')}` : ''}${button('go', 'See your net worth', 'quiet', 'data-to="worth"')}</div>` : ''}
         <div class="actions">${banks.length ? button('fresh', 'Update now', 'primary') + `<div class="others">${button('add', 'Connect another bank')}</div>` : button('add', 'Connect a bank', 'primary')}</div>
       </section>
       ${banks.map((bank) => `<section class="day" aria-label="${safe(bank.name)}"><h2 class="small">${safe(bank.name)}</h2>
@@ -105,7 +109,7 @@ function certain(app, bank) {
     key: 'disconnect',
     html: `${topLine('Banks', button('back', 'Cancel'))}<section class="day" aria-label="Disconnect">
       <h1 tabindex="-1">Disconnect ${safe(bank.name)}?</h1>
-      <p class="why">Next Dollar can’t read this bank anymore. The purchases already here stay until you delete them.</p>
+      <p class="why">Next Dollar can’t read this bank anymore. Your purchases and balances stay as they are now, and you can change them yourself.</p>
       <p class="rest" role="alert" data-wrong></p>
       <div class="actions">${button('yes', 'Disconnect', 'primary')}</div></section>`,
     back: () => { back(); return true; },
@@ -117,7 +121,7 @@ function certain(app, bank) {
           if (error.code !== 'NOT_CONNECTED') { pressed.disabled = false; app.root.querySelector('[data-wrong]').textContent = `${error.message} It’s still connected.`; return; }
         }
         const { spending } = app.data;
-        settle(app, { banks: app.data.banks.filter((each) => each.id !== bank.id), ...(spending ? { spending: { ...spending, rows: loosen(spending.rows, bank.id) } } : {}) });
+        settle(app, { ...release(app.data, bank), banks: app.data.banks.filter((each) => each.id !== bank.id), ...(spending ? { spending: { ...spending, rows: loosen(spending.rows, bank.id) } } : {}) });
         back(`${bank.name} is disconnected.`);
       },
     },
