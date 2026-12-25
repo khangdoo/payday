@@ -1,7 +1,7 @@
 // Every purchase here is made up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readStatement, merchant, categoryOf, addRows, byCategory, repeating, newBills } from './spending.js';
+import { readStatement, merchant, categoryOf, addRows, byCategory, repeating, newBills, setBills } from './spending.js';
 
 const out = (text) => readStatement(text).map((r) => [r.date, r.name, r.cents]);
 
@@ -75,4 +75,34 @@ test('a bill that stopped isn’t offered', () => {
 test('bills already on the list aren’t offered again', () => {
   const found = [{ name: 'Check', amount: 70000, dueDay: 1 }, { name: 'Geico', amount: 9000, dueDay: 10 }, { name: 'Netflix', amount: 1549, dueDay: 7 }];
   assert.deepEqual(newBills(found, [{ name: 'Rent', amount: 70000, dueDay: 31 }, { name: 'Geico car', amount: 5000, dueDay: 20 }, { name: 'Other bills', amount: 1549, guess: true }]).map((b) => b.name), ['Netflix']);
+});
+
+const sheet = (...groups) => ({ rows: addRows([], [...groups.flat(), { date: '2026-12-28', name: 'KROGER', cents: 100 }]).rows, rules: {}, no: [] });
+const ids = () => { let n = 0; return () => `new${++n}`; };
+const facts = (bills) => bills.map((b) => [b.name, b.amount, b.dueDay]);
+test('bills that repeat go on the list by themselves', () => {
+  const mine = [{ id: 'a', name: 'Rent', amount: 70000, dueDay: 1 }];
+  const { bills, added, changed } = setBills(mine, sheet(months('CHECK 1', 1, [70000, 70000]), months('GEICO', 10, [9000, 9000])), ids());
+  assert.deepEqual(facts(bills), [['Rent', 70000, 1], ['Geico', 9000, 10]]);
+  assert.deepEqual([added.length, added[0].paid, changed.length, 'paid' in bills[1]], [1, '2026-12-10', 0, false]);
+});
+test('a newer file updates a bill it set up, but not one changed by hand', () => {
+  const newer = sheet(months('GEICO', 12, [9900, 9900, 9900]));
+  const auto = { id: 'a', name: 'Geico', who: 'Geico', auto: true, amount: 9000, dueDay: 10 };
+  assert.deepEqual(facts(setBills([auto], newer, ids()).bills), [['Geico', 9900, 12]]);
+  const { auto: gone, ...hand } = { ...auto, name: 'Car', amount: 2000 };
+  assert.deepEqual(facts(setBills([hand], newer, ids()).bills), [['Car', 2000, 10]]);
+});
+test('a removed bill stays removed, and the same file changes nothing twice', () => {
+  const file = sheet(months('GEICO', 10, [9000, 9000]), months('APPLE.COM/BILL', 5, [999, 999]), months('APPLE.COM/BILL', 20, [299, 299]));
+  assert.equal(setBills([], { ...file, no: ['Geico'] }, ids()).added.length, 2);
+  const once = setBills([], file, ids()).bills;
+  const twice = setBills(once, file, ids());
+  assert.deepEqual([once.length, twice.added.length, twice.changed.length], [3, 0, 0]);
+});
+test('the due day handles weekends and the end of a month', () => {
+  const day = (...dates) => repeating({ rows: addRows([], [...dates.map((date) => ({ date, name: 'GEICO', cents: 9000 })), { date: '2026-12-31', name: 'KROGER', cents: 1 }]).rows, rules: {} })[0].dueDay;
+  assert.equal(day('2026-12-12', '2026-11-10'), 10);
+  assert.equal(day('2026-12-01', '2026-10-31', '2026-10-01'), 1);
+  assert.equal(day('2026-12-02', '2026-10-31'.replace('10-31', '11-01'), '2026-10-01'), 1);
 });

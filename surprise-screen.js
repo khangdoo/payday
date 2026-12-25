@@ -50,7 +50,7 @@ export function surpriseScreen(app, { bill, draft, plan: from } = {}) {
       back,
       cover: () => {
         // Monthly bills added in My plan join the list too. What's due now is handled here.
-        let next = { ...state, savings: savingsAfter, bills: from ? [...state.bills, ...from.bills] : state.bills };
+        let next = { ...state, savings: savingsAfter, bills: from ? [...state.bills.map(({ unset, ...b }) => (unset && !from.settles?.includes(b.id) ? { ...b, unset } : b)), ...from.bills] : state.bills };
         const first = addDays(through, 1);
         if (gap) next = withBill(next, { name: gap < bill.amount ? `Rest of ${many ? 'new bills' : bill.name}` : bill.name, amount: gap, date: first, rest: true });
         const spent = fromPayday && { ...period, kept: period.kept - fromPayday, bills: [...period.bills, { name: bill.name, amount: fromPayday, due: bill.date < app.today ? app.today : bill.date }] };

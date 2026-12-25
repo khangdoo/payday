@@ -2,9 +2,9 @@
 // device. Only the date, place and amount of each purchase are kept.
 import { formatMoney } from './money.js';
 import { button, label, safe, topLine, newId } from './parts.js';
-import { CATEGORIES, readStatement, addRows, byCategory, repeating, newBills, categoryOf, merchant } from './spending.js';
-import { addToPlan } from './plan-screen.js';
-import { undoButton } from './home-screen.js';
+import { CATEGORIES, readStatement, addRows, byCategory, repeating, newBills, asBill } from './spending.js';
+import { addToPlan, planFound } from './plan-screen.js';
+import { undoButton, notSet } from './home-screen.js';
 import { monthDay, ordinal, plural, sentences } from './words.js';
 
 const about = (cents) => formatMoney(Math.round(cents / 100) * 100);
@@ -43,13 +43,20 @@ async function bringIn(app, input) {
   }
   // They may have left this screen while it was reading.
   const here = pressed.isConnected;
-  if (wrong.length < files.length) app.change({ spending: { rows, rules: spending?.rules ?? {}, no: spending?.no ?? [] } }, 'Undo file');
+  let set;
+  if (wrong.length < files.length) {
+    const next = { rows, rules: spending?.rules ?? {}, no: spending?.no ?? [] };
+    const planned = planFound(app, next);
+    set = planned.set;
+    app.change({ spending: next, state: planned.state }, 'Undo file');
+    app.flow = null;
+  }
   const message = sentences(
     wrong.length < files.length && (added ? `Added ${plural(added, 'purchase')}.` : `Everything in ${files.length > 1 ? 'those files' : 'that file'} was already here.`),
     unsure && 'They don’t quite match the balances on the statement, so compare a few. A CSV file is more exact.',
     ...wrong,
   );
-  if (here) app.go('spending', { message });
+  if (here) app.go('spending', { message, set });
 }
 
 async function readFile(file, today) {
@@ -63,7 +70,7 @@ function empty(app, { message }) {
   return {
     html: `${topLine('Spending', button('home', 'Close'))}<section class="day" aria-label="Spending">
       <h1 tabindex="-1">See where your money goes</h1>
-      <p class="why">Choose files from your bank. This sorts your spending and finds the bills that repeat, so you don’t type them.</p>
+      <p class="why">Choose files from your bank. This sorts your spending and sets up the bills that repeat, with their amounts and days.</p>
       ${message ? `<p class="rest" role="alert">${safe(message)}</p>` : ''}
       <ol class="steps"><li>Open your bank’s website and pick your checking account.</li><li>Look for Download, Export or Statements.</li><li>Save the last 3 months, as a CSV file or PDF statements.</li></ol>
       <div class="actions">${button('choose', 'Choose files', 'primary')}</div>${picker}
@@ -78,7 +85,22 @@ const found = (app) => newBills(repeating(app.data.spending), app.data.state.bil
 // One category as a bar. Its length is the true share of everything spent.
 const bar = ({ name, note, amount, share, extra }) => `<li><button type="button" class="part" ${extra}>${label({ name, note, amount })}<span class="track"><span style="--share:${share}"></span></span></button></li>`;
 
-function results(app, { message }) {
+// What a file just did to the plan. Each bill opens, to change or remove it.
+function setUp(app, { added, changed, less }) {
+  const { bills } = app.data.state;
+  const on = (id) => bills.find((bill) => bill.id === id);
+  const row = (bill, note) => `<li><button type="button" class="part" data-do="go" data-to="edit" data-item="bill:${safe(bill.id)}">${label({ name: bill.name, note, amount: formatMoney(bill.amount) })}</button></li>`;
+  const news = added.map(on).filter(Boolean);
+  const moved = changed.map((each) => ({ ...each, bill: on(each.id) })).filter(({ bill }) => bill);
+  if (!news.length && !moved.length) return '';
+  const title = news.length ? `${plural(news.length, 'bill')} set up for you` : `${plural(moved.length, 'bill')} updated for you`;
+  return `<section class="day" aria-label="Your bills"><h2 class="small">${title}</h2>
+    <p class="why">${sentences(news.length && `${news.length > 1 ? 'They repeat' : 'It repeats'} every month, so your plan now sets money aside.`, less && 'Your guess for other bills went down to match.', 'Tap one to change or remove it.')}</p>
+    <ul class="parts">${news.map((bill) => row(bill, `the ${ordinal(bill.dueDay)}`)).join('')}${moved.map(({ bill, was, day }) => row(bill, was !== bill.amount ? `was ${formatMoney(was)}` : `now the ${ordinal(bill.dueDay)}, was the ${ordinal(day)}`)).join('')}</ul>
+    ${notSet(app).html}</section>`;
+}
+
+function results(app, { message, set }) {
   const seen = byCategory(app.data.spending);
   const bills = found(app);
   const change = seen.last === null ? 0 : Math.round((seen.total - seen.last) / 100) * 100;
@@ -89,6 +111,7 @@ function results(app, { message }) {
   return {
     html: `${topLine('Spending', `<span class="pair">${undoButton(app)}${button('home', 'Close')}</span>`)}
       <div class="cards">
+      ${set ? setUp(app, set) : ''}
       ${bills.length ? `<section class="day" aria-label="Bills that repeat"><h2 class="small">Found ${plural(bills.length, 'bill')} that ${bills.length === 1 ? 'repeats' : 'repeat'}</h2>
         <p class="why">${bills.length === 1 ? 'It isn’t' : 'They aren’t'} on your list yet. The amounts and days are filled in.</p>
         <button type="button" class="primary wide" data-do="review">See ${bills.length === 1 ? 'it' : 'them'}</button></section>` : ''}
@@ -103,6 +126,7 @@ function results(app, { message }) {
       </div>
       <div class="others nav">${button('choose', 'Add newer files')}${button('forget', 'Delete my spending')}</div>${picker}`,
     do: {
+      ...notSet(app).do({ to: 'spending' }),
       choose: choose(app),
       review: () => app.go('spending', { review: true }),
       category: (pressed) => app.go('spending', { category: pressed.dataset.key }),
@@ -133,7 +157,7 @@ function review(app) {
         const no = bills.filter((bill, i) => !values[`bill-${i}`]).map((bill) => bill.who);
         // An answer here is remembered, so it isn't asked again with the next file.
         const spending = { ...app.data.spending, no: [...new Set([...app.data.spending.no, ...no])] };
-        const added = yes.map((bill) => ({ id: newId(), name: bill.name, amount: bill.amount, dueDay: bill.dueDay }));
+        const added = yes.map((bill) => asBill(bill, newId()));
         if (!added.length) { app.change({ spending }, 'Undo'); return void app.go('spending', { message: 'Okay, those won’t be offered again.' }); }
         addToPlan(app, added, {
           inside: true, changes: { spending }, back: { to: 'spending', review: true },

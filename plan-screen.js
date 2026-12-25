@@ -1,6 +1,7 @@
 // My plan: everything the app knows, and the forms that change it. Also the
 // person's data: save a copy, bring one back, or delete it all.
-import { parseMoney, formatMoney, defaultPriorities, targetFor, addDays, comingPayday, billsDue, guessBill } from './money.js';
+import { setBills } from './spending.js';
+import { daysBetween, parseMoney, formatMoney, defaultPriorities, targetFor, addDays, comingPayday, billsDue, guessBill } from './money.js';
 import { button, label, line, topLine, safe, FOOD_PER, newId } from './parts.js';
 import { COMMON, pickForm, readPicked, billForm, readBill } from './bills.js';
 import { badge } from './profile-screen.js';
@@ -133,7 +134,9 @@ const forms = {
         if (!values.monthly && !values.date) errors.date = 'Pick the date it’s due.';
         // The next time that day comes around, today included.
         if (values.monthly && values.day) values.date = billsDue([{ ...facts, amount: facts.amount ?? 1, dueDay: Number(values.day) }], addDays(today, -1), addDays(today, 62))[0].due;
-        const saved = values.monthly ? { ...facts, dueDay: Number(values.day) } : { ...facts, date: values.date };
+        // Changed by hand, so a bank file won't change it back.
+        const from = { ...(bill?.who && { who: bill.who }), ...(bill?.unset && { unset: bill.unset }) };
+        const saved = values.monthly ? { ...facts, ...from, dueDay: Number(values.day) } : { ...facts, date: values.date };
         return { ...state, bills: bill ? state.bills.map((b) => (b === bill ? saved : b)) : [...state.bills, saved] };
       },
       remove: bill && (() => ({ ...state, bills: state.bills.filter((b) => b !== bill) })),
@@ -233,7 +236,12 @@ export function editScreen(app, { item, draft, walk }) {
     },
     do: {
       leave,
-      remove: () => { app.change({ state: form.remove() }, 'Undo remove'); app.flow = null; leave(); },
+      remove: () => {
+        // A bill from a bank file that's removed stays removed when the next file comes in.
+        const { spending } = app.data;
+        const { who } = app.data.state.bills.find((b) => item === `bill:${b.id}`) ?? {};
+        app.change({ state: form.remove(), ...(who && spending ? { spending: { ...spending, no: [...new Set([...spending.no, who])] } } : {}) }, 'Undo remove'); app.flow = null; leave();
+      },
     },
   };
 }
@@ -254,6 +262,19 @@ export function addToPlan(app, added, { inside, back, then, changes = {} }) {
     bill: { name: early.length > 1 ? 'New bills' : early[0].name, amount: early.reduce((sum, b) => sum + b.amount, 0), date: early[0].due },
     plan: { bills: added, back, changes },
   });
+}
+
+// Bills found in a bank file go straight on the list. One that's due before the next
+// check, and hasn't been paid yet, is marked: that check never set money aside for it.
+export function planFound(app, spending) {
+  const { state } = app.data;
+  const { bills, added, changed } = setBills(state.bills, spending, newId);
+  const guess = guessOf(state);
+  const total = added.reduce((sum, bill) => sum + bill.amount, 0);
+  const covered = state.billsCoveredThrough;
+  const soon = guess || !(covered >= app.today) ? [] : billsDue(added, addDays(app.today, -1), covered).filter((bill) => daysBetween(bill.paid, bill.due) > 20);
+  const next = { ...state, bills: bills.map((bill) => { const due = soon.find((each) => each.id === bill.id)?.due; return due ? { ...bill, unset: due } : bill; }) };
+  return { state: guess && total ? withGuess(next, guess.amount - total) : next, set: { added: added.map((bill) => bill.id), changed, less: Boolean(guess && total) } };
 }
 
 // Tap every bill you pay, then a screen for each. Nothing is saved until the end,

@@ -209,6 +209,16 @@ export function byCategory({ rows, rules }) {
 const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 const NOT_BILLS = new Set(['groceries', 'eating', 'gas', 'fees', 'moved', 'shopping']);
 
+// The usual day. Banks post late on weekends, so between two days it's the earlier
+// one, which is never short. The 31st and the 1st are neighbors, not a month apart.
+function usualDay(dates) {
+  const days = dates.map((date) => Number(date.slice(8)));
+  const wraps = Math.max(...days) - Math.min(...days) > 15;
+  const line = days.map((day) => (wraps && day < 15 ? day + 31 : day)).sort((a, b) => a - b);
+  const day = line[Math.floor((line.length - 1) / 2)];
+  return day > 31 ? day - 31 : day;
+}
+
 function monthly(rows, newest) {
   if (rows.length < 2 || daysBetween(rows[0].date, newest) > 40) return null;
   const gaps = rows.slice(1).map((row, i) => daysBetween(row.date, rows[i].date));
@@ -218,7 +228,7 @@ function monthly(rows, newest) {
   const last = rows.slice(0, 3).map((row) => row.cents);
   const varies = Math.max(...last) - Math.min(...last) > usual * 0.02;
   // A bill that changes uses the highest of the last three, so it isn't short.
-  return { amount: varies ? Math.max(...last) : last[0], varies, dueDay: middle(rows.map((row) => Number(row.date.slice(8)))), times: rows.length };
+  return { amount: varies ? Math.max(...last) : last[0], varies, dueDay: usualDay(rows.map((row) => row.date)), paid: rows[0].date, times: rows.length };
 }
 
 // Rows are newest first. A place can hold more than one bill, like two
@@ -242,8 +252,34 @@ export function newBills(found, bills) {
   const near = (a, b) => Math.min(Math.abs(a - b), 31 - Math.abs(a - b)) <= 4;
   const on = (bill) => bills.some((b) => {
     if (b.guess || b.date) return false;
+    if (b.who === bill.who && Math.abs(b.amount - bill.amount) <= bill.amount * 0.35) return true;
     const [x, y] = [b.name.toLowerCase(), bill.name.toLowerCase()];
     return x === y || (Math.min(x.length, y.length) > 3 && (x.includes(y) || y.includes(x))) || (Math.abs(b.amount - bill.amount) <= bill.amount * 0.15 && near(b.dueDay, bill.dueDay));
   });
   return found.filter((bill) => !on(bill));
+}
+
+// What a found bill looks like on the list. `who` ties it to the bank's name for it,
+// even after it's renamed. `auto` means nobody has changed it by hand, so a newer
+// file may keep its amount and day up to date.
+export const asBill = ({ name, who, amount, dueDay }, id) => ({ id, name, amount, dueDay, who, auto: true });
+
+// Puts every bill that repeats on the list, and updates the ones that came from here.
+export function setBills(bills, spending, newId) {
+  const found = repeating(spending);
+  const changed = [];
+  const left = [...found];
+  const kept = bills.map((bill) => {
+    if (!bill.who) return bill;
+    const closest = left.filter((each) => each.who === bill.who).sort((a, b) => Math.abs(a.amount - bill.amount) - Math.abs(b.amount - bill.amount))[0];
+    if (!closest) return bill;
+    left.splice(left.indexOf(closest), 1);
+    if (!bill.auto) return bill;
+    if (closest.amount === bill.amount && closest.dueDay === bill.dueDay) return bill;
+    changed.push({ id: bill.id, was: bill.amount, day: bill.dueDay });
+    return { ...bill, amount: closest.amount, dueDay: closest.dueDay };
+  });
+  const fresh = newBills(left, kept);
+  const added = fresh.map((bill) => ({ ...asBill(bill, newId()), paid: bill.paid }));
+  return { bills: [...kept, ...added.map(({ paid, ...bill }) => bill)], added, changed };
 }

@@ -16,6 +16,21 @@ const WORDS = { progress: 'Progress', spending: 'Spending' };
 export const nav = (also) => `<div class="others nav">${button('go', 'Surprise bill', 'quiet', 'data-to="surprise"')}${button('go', WORDS[also], 'quiet', `data-to="${also}"`)}${button('go', 'My plan', 'quiet', 'data-to="plan"')}</div>`;
 export const undoButton = (app) => (app.canUndo() ? button('undoChange', app.data.undo.label) : '');
 
+// Bills a bank file found that are due before the next check, with no money set aside.
+export function notSet(app) {
+  const { state } = app.data;
+  const bills = state.bills.filter((bill) => bill.unset >= app.today && bill.unset <= state.billsCoveredThrough).sort((a, b) => (a.unset < b.unset ? -1 : 1));
+  const total = bills.reduce((sum, bill) => sum + bill.amount, 0);
+  const names = bills.map((bill) => safe(bill.name));
+  return {
+    html: bills.length ? `<div class="owed"><p class="rest">${list(names)} ${bills.length > 1 ? `come to ${formatMoney(total)}, due from` : `is ${formatMoney(total)}, due`} ${monthDay(bills[0].unset)}. That isn’t set aside yet.</p>${button('coverSoon', 'Plan for it')}${button('paidSoon', 'Already paid')}</div>` : '',
+    do: (back) => ({
+      coverSoon: () => app.go('surprise', { bill: { name: bills.length > 1 ? 'New bills' : bills[0].name, amount: total, date: bills[0].unset }, plan: { bills: [], settles: bills.map((bill) => bill.id), back } }),
+      paidSoon: () => { app.change({ state: { ...state, bills: state.bills.map(({ unset, ...bill }) => bill) } }, 'Undo paid'); app.go(back.to, back); },
+    }),
+  };
+}
+
 // ---------- The number ----------
 
 const MOST_BILLS = 3; // more than this fold into one row, as on the slip
@@ -48,6 +63,7 @@ export function homeScreen(app, { note, grow } = {}) {
     ? ['For food and gas', food, `until ${until}`, perDay ? `That’s about ${formatMoney(perDay)} a day.` : '']
     : ['In checking', now.balance, `on ${monthDay(app.today)}, if every bill is paid on time`, ''];
   const owed = state.bills.filter((bill) => bill.rest && bill.date > state.billsCoveredThrough);
+  const unset = notSet(app);
   const extra = sentences(
     period.kept > 0 && `You also left ${formatMoney(period.kept)} in checking.`,
     period.hold && `${formatMoney(period.hold)} is held for later bills, so leave that alone.`,
@@ -67,7 +83,7 @@ export function homeScreen(app, { note, grow } = {}) {
     : '';
   // Each offer sits with the thing it's about: the reminder with payday, the plan with the goal.
   const askName = !app.data.profile && !app.data.asked;
-  const quietly = !owed.length && !lower && !askName;
+  const quietly = !owed.length && !lower && !askName && !unset.html;
   const offerReminder = quietly && !app.data.reminded;
   const offerPlan = quietly && app.data.reminded && !app.data.seenPlan;
 
@@ -78,6 +94,7 @@ export function homeScreen(app, { note, grow } = {}) {
       ${why ? `<p class="why">${why}</p>` : ''}
       ${extra ? `<p class="rest">${extra}</p>` : ''}
       ${owed.map((bill) => `<div class="owed"><p class="rest">${safe(bill.name)} ${/bills$/.test(bill.name) ? 'still need' : 'still needs'} ${formatMoney(bill.amount)}. It comes first next payday.</p>${button('paidRest', 'I paid it', 'quiet', `data-id="${safe(bill.id)}"`)}</div>`).join('')}
+      ${unset.html}
       <div class="tell">${change}${tell}</div>
       <button type="button" class="outline" data-do="paid">I got paid</button>
     </section>
@@ -102,6 +119,7 @@ export function homeScreen(app, { note, grow } = {}) {
       day: (pressed) => app.go('days', { day: Number(pressed.dataset.day) }),
       paid: () => app.go('payday', { early: true }),
       remind: (pressed) => remind(app, pressed),
+      ...unset.do({ to: 'home' }),
       noName: () => { app.change({ asked: true }, null); app.home(); },
       useLower: () => { app.change({ state: { ...state, usualPaycheck: lower }, lower: null }, 'Undo change'); app.flow = null; app.home({ note: `Later bills are now planned with ${formatMoney(lower)} checks.` }); },
       paidRest: (pressed) => {
