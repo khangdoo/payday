@@ -115,6 +115,14 @@ export function paydayAfter(date, schedule) {
   }
 }
 
+// The first payday after today, following the schedule from the last one we knew.
+export function comingPayday(state, today) {
+  if (!state.nextPayday) return paydayAfter(today, state.schedule);
+  let next = state.nextPayday;
+  while (next <= today) next = paydayAfter(next, state.schedule);
+  return next;
+}
+
 function paydaysPerYear(schedule) {
   return schedule.everyDays ? 365 / schedule.everyDays : schedule.monthDays.length * 12;
 }
@@ -346,6 +354,60 @@ export function finishPayday(state, plan, choice) {
   return next;
 }
 
+// ---------- Between paydays ----------
+
+// What this check has to do until the next one:
+//   { date, nextPayday, opening, foodAndGas, bills, hold, kept, short }
+// `opening` is what's in checking once the moves are made. After food and every
+// bill, what remains is hold + kept - short.
+// `previous` matters only when a check comes before the last one ran out.
+export function startPeriod(previous, plan, { moved = 0, fromSavings = 0 } = {}) {
+  const gap = plan.shortfall?.gap ?? 0;
+  const period = {
+    date: plan.date,
+    nextPayday: plan.nextPayday,
+    opening: plan.available + fromSavings - moved,
+    foodAndGas: plan.foodAndGas,
+    bills: plan.bills.map(({ name, amount, due }) => ({ name, amount, due })),
+    hold: plan.hold,
+    kept: gap ? 0 : plan.left - moved,
+    short: gap - fromSavings,
+  };
+  if (!previous || previous.nextPayday <= plan.date) return period;
+
+  const waiting = previous.bills.filter((bill) => bill.due >= plan.date);
+  const food = foodLeft(previous, plan.date);
+  return {
+    ...period,
+    opening: total(waiting) + food + previous.hold + previous.kept - previous.short + plan.paycheck + fromSavings - moved,
+    foodAndGas: food + plan.foodAndGas,
+    bills: [...waiting, ...period.bills].sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0)),
+    kept: previous.kept + period.kept,
+    short: previous.short + period.short,
+  };
+}
+
+// Food and gas left at the start of a day, if it's spent evenly. Always whole cents.
+export function foodLeft(period, date) {
+  const days = daysBetween(period.date, period.nextPayday);
+  const gone = Math.min(days, Math.max(0, daysBetween(period.date, date)));
+  return period.foodAndGas - Math.round((period.foodAndGas * gone) / days);
+}
+
+// What should be in checking at the end of each day, through the next payday but
+// before that check arrives.
+export function dayByDay(period) {
+  const count = daysBetween(period.date, period.nextPayday);
+  let billsSoFar = 0;
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const date = addDays(period.date, i);
+    const bills = period.bills.filter((bill) => bill.due === date || (i === 0 && bill.due < date));
+    billsSoFar += total(bills);
+    const food = period.foodAndGas - foodLeft(period, addDays(date, 1));
+    return { date, bills, balance: period.opening - food - billsSoFar };
+  });
+}
+
 // ---------- Surprise bill ----------
 
 // Uses money left from this payday first, then savings, then shows the gap.
@@ -441,7 +503,9 @@ function checkCents(value, name, { allowNegative = false } = {}) {
   }
 }
 
-function checkState(state) {
+export function checkState(state) {
+  if (!Array.isArray(state?.bills) || !Array.isArray(state.debts) || !Array.isArray(state.priorities)) throw new RangeError('Something is missing.');
+  for (const date of [state.nextPayday, state.billsCoveredThrough]) if (date !== null) toDayNumber(date);
   for (const key of ['usualPaycheck', 'foodAndGas', 'held', 'savings', 'invested']) {
     checkCents(state[key], key);
   }
@@ -455,6 +519,15 @@ function checkState(state) {
     if (bill.date) toDayNumber(bill.date);
     else if (!isDay(bill.dueDay)) throw new RangeError(`${bill.name} needs a due day from 1 to 31.`);
   }
-  for (const debt of state.debts) checkCents(debt.balance, `${debt.name} balance`);
-  for (const p of state.priorities) if (p.target !== undefined) checkCents(p.target, `${p.name} target`);
+  for (const debt of state.debts) {
+    checkCents(debt.balance, `${debt.name} balance`);
+    if (!Number.isFinite(debt.rate) || debt.rate < 0) throw new RangeError(`${debt.name} needs an interest rate.`);
+  }
+  if (!Number.isFinite(state.highInterestRate) || state.highInterestRate < 0) throw new RangeError('The interest rate is not valid.');
+  const kinds = defaultPriorities().map((p) => p.kind);
+  for (const p of state.priorities) {
+    if (!kinds.includes(p.kind)) throw new RangeError('A priority is not one this app knows.');
+    if (p.target !== undefined) checkCents(p.target, `${p.name} target`);
+  }
+  if (![...state.bills, ...state.debts, ...state.priorities].every((item) => typeof item.name === 'string')) throw new RangeError('A name is missing.');
 }

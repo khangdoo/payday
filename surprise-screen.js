@@ -1,0 +1,83 @@
+// A bill nobody planned for: what can cover it, and how long savings takes to recover.
+import { coverSurprise, formatMoney, parseMoney, addDays } from './money.js';
+import { button, line, moneyField, topLine, safe, toggle, math } from './parts.js';
+import { monthDay, plural, sentences } from './words.js';
+
+export function surpriseScreen(app, { bill } = {}) {
+  const { state, period } = app.data;
+  if (!bill) return ask(app);
+
+  const covered = state.billsCoveredThrough ?? app.today;
+  // Due after the next payday: that check, and the look ahead, will handle it.
+  if (bill.date > covered) {
+    return {
+      html: `${topLine('Surprise bill')}<section class="last" aria-label="What to do next">
+        <h1 class="result" tabindex="-1">You have until ${monthDay(bill.date)}</h1>
+        <p class="why">${safe(bill.name)}, ${formatMoney(bill.amount)}, goes on your list. Your next check will set money aside for it.</p>
+        <div class="bottom actions">${button('add', 'Add to my bills', 'primary')}<div class="others">${button('back', 'Go back')}</div></div></section>`,
+      do: { add: () => finish({ state: withBill(state, bill) }), back },
+    };
+  }
+
+  const plan = coverSurprise(state, bill.amount, Math.max(0, period?.kept ?? 0));
+  const { fromPayday, fromSavings, gap, savingsAfter, paydaysToRefill } = plan;
+  const refill = !fromSavings ? '' : paydaysToRefill === null
+    ? 'Your usual check has nothing left over right now, so there’s no date for refilling it.'
+    : `It should take about ${plural(paydaysToRefill, 'payday')} to fill it back up.`;
+  const left = gap ? `The other ${formatMoney(gap)} isn’t covered yet. It goes first on your next payday. Until then, you could ask about paying part of it now.` : '';
+  const checking = fromPayday ? `${formatMoney(fromPayday)} can come from what you left in checking.` : '';
+  const amount = formatMoney(fromSavings);
+
+  const heading = fromSavings
+    ? `<h1 tabindex="-1"><span class="words">Move</span><button type="button" class="big" ${toggle('surprise')} style="--digits:${amount.length}">${amount}</button><span class="words">from savings to checking</span></h1>
+       ${math('surprise', `<p>${formatMoney(state.savings)} in savings minus ${amount} leaves ${formatMoney(savingsAfter)}.</p>`)}`
+    : `<h1 class="result" tabindex="-1">${gap ? `${formatMoney(gap)} isn’t covered yet` : 'Checking can cover it'}</h1>`;
+  const why = fromSavings
+    ? sentences(checking, `This is what savings is for. It leaves ${formatMoney(savingsAfter)}.`, refill)
+    : gap ? sentences(checking, 'Savings is empty right now.') : sentences(checking, 'Savings can stay where it is.');
+
+  return {
+    html: `${topLine('Surprise bill')}<section class="last" aria-label="What to do next">${heading}
+      <p class="why">${why}</p>
+      ${gap ? `<p class="rest">${fromSavings ? left : `It goes first on your next payday. Until then, you could ask about paying part of it now.`}</p>` : ''}
+      <div class="bottom">${fromSavings ? '<p class="bank">Use your bank app. Payday can’t move money.</p>' : ''}
+      <div class="actions">${button('cover', fromSavings ? 'I moved it' : 'Okay', 'primary')}<div class="others">${button('back', 'Go back')}</div></div></div></section>`,
+    do: {
+      back,
+      cover: () => {
+        let next = { ...state, savings: savingsAfter };
+        if (gap) next = withBill(next, { name: `Rest of ${bill.name}`, amount: gap, date: addDays(covered, 1) });
+        const spent = fromPayday && { ...period, kept: period.kept - fromPayday, bills: [...period.bills, { name: bill.name, amount: fromPayday, due: bill.date < app.today ? app.today : bill.date }] };
+        finish({ state: next, ...(spent ? { period: spent } : {}) });
+      },
+    },
+  };
+
+  function finish(changes) { app.change(changes, 'Undo bill'); app.home(); }
+  function back() { app.go('surprise', { draft: bill }); }
+}
+
+const withBill = (state, bill) => ({ ...state, bills: [...state.bills, { id: crypto.randomUUID(), ...bill }] });
+
+function ask(app) {
+  return {
+    html: `${topLine('Surprise bill', button('home', 'Close'))}
+      <form class="paper entry" data-submit="bill" novalidate>
+        <h1 tabindex="-1">How much is it?</h1>
+        <div data-first>${moneyField('Bill')}</div>
+        <p class="note" id="note" aria-live="polite">See what can cover it before you pay.</p>
+        ${line({ name: 'name', label: 'What it’s for (optional)' })}
+        ${line({ name: 'date', label: 'When it’s due', type: 'date', value: app.today, min: app.today })}
+        <div class="actions"><button class="primary">See what covers it</button></div>
+      </form>`,
+    submit: {
+      bill: ({ amount, name, date }) => {
+        const cents = parseMoney(amount);
+        if (!cents) return 'Enter a dollar amount, like 250.';
+        if (!date || date < app.today) return 'Pick today or a later date.';
+        return void app.go('surprise', { bill: { name: name.trim() || 'Surprise bill', amount: cents, date } });
+      },
+    },
+    do: {},
+  };
+}

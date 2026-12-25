@@ -3,22 +3,15 @@
 //
 // Steps: enter -> ask (once per move) -> finished
 //        enter -> finished (nothing left to move)
-//        enter -> short (not enough for bills; its own screen comes in step 6)
+//        enter -> short -> finished (not enough for bills)
 import {
-  planPayday, changeAmount, mostYouCanMove, finishPayday, targetFor, defaultPriorities, formatMoney, parseMoney,
+  planPayday, changeAmount, mostYouCanMove, finishPayday, startPeriod, targetFor, defaultPriorities, formatMoney, parseMoney,
 } from './money.js';
-
-const dateText = (date, options) =>
-  new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options }).format(new Date(date + 'T00:00:00Z'));
-const longDate = (date) => dateText(date, { weekday: 'long', month: 'long', day: 'numeric' });
-const monthDay = (date) => dateText(date, { month: 'long', day: 'numeric' });
-const shortDate = (date) => dateText(date, { month: 'short', day: 'numeric' });
+import { longDate, monthDay, shortDate, list, sentences } from './words.js';
 
 const sum = (items) => items.reduce((total, item) => total + item.amount, 0);
-const list = (words) => new Intl.ListFormat('en-US').format(words);
 // Big goals are estimates, so cents would only make them look exact.
 const roughly = (cents) => formatMoney(Math.round(cents / 100) * 100);
-const sentences = (...parts) => parts.filter(Boolean).join(' ');
 
 // The names we chose read as ordinary words mid-sentence. Names a person typed
 // stay exactly as they typed them.
@@ -27,10 +20,13 @@ const midSentence = (name) => (ourNames.has(name) ? name.toLowerCase() : name);
 
 const MOST_PIECES = 4;
 
-export function createFlow(state, today) {
+// `today` is { date, nextPayday }. `saved` is an earlier snapshot() to go on from.
+export function createFlow(state, today, saved) {
   // Each step is a new snapshot, so undo is just the snapshot before it.
-  let now = { step: 'enter', paycheck: null, plan: null, offer: null, moves: null, done: [], kept: 0 };
-  let history = [];
+  let { now, history } = saved ?? {
+    now: { step: 'enter', paycheck: null, plan: null, offer: null, moves: null, done: [], kept: 0, fromSavings: 0 },
+    history: [],
+  };
   const go = (changes) => { now = { ...now, ...changes }; };
   const remember = () => history.push(now);
 
@@ -54,7 +50,7 @@ export function createFlow(state, today) {
     const plan = planPayday(state, { ...today, paycheck });
     const step = plan.shortfall ? 'short' : plan.moves.length ? 'ask' : 'finished';
     history = [];
-    now = { step, paycheck, plan, offer: plan, moves: plan, done: [], kept: step === 'finished' ? plan.left : 0 };
+    now = { step, paycheck, plan, offer: plan, moves: plan, done: [], kept: step === 'finished' ? plan.left : 0, fromSavings: 0 };
     return null;
   }
 
@@ -83,6 +79,11 @@ export function createFlow(state, today) {
     const [first, ...others] = now.offer.moves;
     next(now.done, now.kept + first.amount + now.offer.unassigned, others);
   }
+
+  // When the check is short: savings covers what it can, or stays put.
+  const endShort = (fromSavings) => { remember(); go({ step: 'finished', fromSavings, moves: null }); };
+  const useSavings = () => endShort(now.plan.shortfall.fromSavings);
+  const keepSavings = () => endShort(0);
 
   // ---------- What the slip shows ----------
 
@@ -139,7 +140,7 @@ export function createFlow(state, today) {
   // What the slip animation needs, in cents. The bills and what's left add up to
   // the total. There's nothing to play once a move is made, or if money runs short.
   function slip() {
-    if (history.length || now.step === 'short') return null;
+    if (history.length || now.plan.shortfall) return null;
     const bills = pieces().filter((piece) => !piece.sign && piece.key !== 'kept')
       .map(({ name, note, amount }) => ({ name, note, amount }));
     return { bills, total: now.plan.available, left: now.plan.left, to: current()?.amount ?? null };
@@ -213,6 +214,7 @@ export function createFlow(state, today) {
     const { plan, done, kept } = now;
     const next = `Your next payday is ${longDate(plan.nextPayday)}.`;
     const stays = kept ? `${formatMoney(kept)} stays in checking.` : '';
+    if (plan.shortfall) return shortEnding(next);
     if (!done.length) {
       if (plan.moves.length) return { title: 'Nothing moved this time', text: sentences(`The ${stays}`, next) };
       return nothingToMove();
@@ -235,13 +237,38 @@ export function createFlow(state, today) {
   }
 
   function short() {
-    const { gap, fromSavings } = now.plan.shortfall;
+    const { gap, fromSavings, stillShort, bills, foodShort } = now.plan.shortfall;
+    const missing = bills.filter((bill) => bill.short);
+    const says = [foodShort && 'some of your food and gas', ...missing.map((bill) => `${bill.name}, due ${monthDay(bill.due)}`)].filter(Boolean);
     return {
-      title: `This check is ${formatMoney(gap)} short`,
-      text: sentences(
-        `It doesn’t cover everything due by ${monthDay(now.plan.nextPayday)}.`,
-        fromSavings === gap ? 'Your savings can cover the rest.' : fromSavings && `Your savings can cover ${formatMoney(fromSavings)} of it.`,
-      ),
+      gap: formatMoney(gap),
+      text: `It doesn’t fully cover ${list(says)}.`,
+      savings: !fromSavings ? ''
+        : stillShort ? `Savings can cover ${formatMoney(fromSavings)} of it. You’d still need ${formatMoney(stillShort)}.`
+        : `Savings can cover all of it and still have ${formatMoney(state.savings - fromSavings)}.`,
+      ask: fromSavings ? '' : missing.length ? `You could ask to pay ${missing[0].name} later. Many places say yes if you ask before it’s due.` : '',
+      fromSavings: fromSavings ? formatMoney(fromSavings) : '',
+      math: `${formatMoney(now.plan.available)} minus ${list([
+        now.plan.foodAndGas && `${formatMoney(now.plan.foodAndGas)} for food and gas`,
+        now.plan.billsTotal && `${formatMoney(now.plan.billsTotal)} for bills`,
+      ].filter(Boolean))} is ${formatMoney(gap)} short.`,
+      // Soonest first, so it's clear what this check reaches.
+      lines: bills.map((bill) => ({
+        name: bill.name, note: `due ${shortDate(bill.due)}`,
+        amount: !bill.short ? 'Covered' : `${formatMoney(bill.short)} short`,
+      })),
+    };
+  }
+
+  function shortEnding(next) {
+    const { gap, stillShort, bills } = now.plan.shortfall;
+    const until = monthDay(now.plan.nextPayday);
+    if (now.fromSavings === gap) return { title: `You’re covered until ${until}`, text: `Savings is at ${formatMoney(state.savings - gap)}. ${next}` };
+    const left = now.fromSavings ? stillShort : gap;
+    const first = bills.find((bill) => bill.short);
+    return {
+      title: `${formatMoney(left)} still to find`,
+      text: sentences(first ? `${first.name} is the first one to ask about. Asking before it’s due usually helps.` : 'Bills come after food and gas, so nothing else is due.', next),
     };
   }
 
@@ -250,7 +277,7 @@ export function createFlow(state, today) {
     const { step, plan, paycheck } = now;
     const usual = state.usualPaycheck;
     if (step === 'enter') {
-      return { step, paycheck, usual: formatMoney(usual), usualText: String(usual / 100), date: longDate(today.date), until: longDate(today.nextPayday) };
+      return { step, paycheck, usual: usual ? formatMoney(usual) : '', usualText: String(usual / 100), today: today.date, until: today.nextPayday };
     }
     const move = current();
     return {
@@ -263,7 +290,7 @@ export function createFlow(state, today) {
       pieces: pieces().map((piece) => ({ ...piece, amount: (piece.sign ?? '') + formatMoney(piece.amount), lines: piece.lines?.map((l) => ({ ...l, amount: formatMoney(l.amount) })) })),
       ...(step === 'ask' || step === 'edit'
         ? { move: { amount: formatMoney(move.amount), cents: move.amount, place: place(move), why: why(), rest: rest(), math: leftMath(), most: formatMoney(mostYouCanMove(now.offer)) } }
-        : { message: { short, finished }[step]() }),
+        : step === 'short' ? { short: short() } : { message: finished() }),
     };
   }
 
@@ -277,7 +304,15 @@ export function createFlow(state, today) {
     cancel: () => go({ step: 'ask' }),
     changePaycheck: () => { history = []; go({ step: 'enter' }); },
     undo: () => { now = history.pop(); },
-    // The data to save once the payday is finished (step 5 stores it).
-    result: () => after(now.done),
+    useSavings,
+    keepSavings,
+    setNextPayday: (date) => { today = { ...today, nextPayday: date }; },
+    snapshot: () => ({ now, history, today }),
+    // The person's data once the payday is finished, and the pay period it starts.
+    result: () => finishPayday(state, { ...now.plan, moves: now.done, shortfall: now.fromSavings ? now.plan.shortfall : null }, 'done'),
+    period: (previous) => startPeriod(previous, now.plan, {
+      moved: sum(now.done) + (now.moves ? sum(now.moves.moves) : 0),
+      fromSavings: now.fromSavings,
+    }),
   };
 }

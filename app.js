@@ -1,0 +1,181 @@
+// Runs the app: which screen is showing, what happens on a tap, and saving.
+// Each screen is a function that returns { step, html, after, do, submit }:
+//   html    what to draw          after   what to start once it's drawn
+//   do      what each button does  submit  what each form does
+import { load, save, erase } from './store.js';
+import { comingPayday } from './money.js';
+import { createFlow } from './payday-flow.js';
+import { paydayScreen } from './payday-screen.js';
+import { homeScreen, daysScreen } from './home-screen.js';
+import { progressScreen } from './progress-screen.js';
+import { surpriseScreen } from './surprise-screen.js';
+import { setupScreen } from './setup-screen.js';
+import { planScreen, editScreen, dataScreen, brokenScreen } from './plan-screen.js';
+
+const root = document.querySelector('main');
+const screens = {
+  home: homeScreen, days: daysScreen, payday: paydayScreen, progress: progressScreen, surprise: surpriseScreen,
+  setup: setupScreen, plan: planScreen, edit: editScreen, data: dataScreen, broken: brokenScreen,
+};
+
+const localToday = () => {
+  const now = new Date();
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+};
+
+const started = load();
+let screen, stop = () => {}, shownAt = -Infinity, name = '', params = {};
+
+export const app = {
+  root,
+  data: started.data,
+  broken: started.broken,
+  today: localToday(),
+  flow: null,
+
+  // Saves a change. With words for `undo`, the change can be taken back.
+  change(changes, undo) {
+    const { undo: old, ...before } = app.data ?? {};
+    app.data = { version: 1, period: null, flow: null, ...app.data, ...changes, undo: undo === null ? old ?? null : null };
+    if (undo) app.data.undo = { label: undo, date: app.today, data: before };
+    app.unsaved = !save(app.data);
+  },
+  undo() {
+    app.data = { ...app.data.undo.data, undo: null };
+    app.flow = null;
+    app.unsaved = !save(app.data);
+  },
+  canUndo: () => app.data?.undo?.date === app.today && app.data.undo.label,
+  start(data) { app.data = data; app.flow = null; app.unsaved = !save(data); },
+  erase() { erase(); app.data = null; app.flow = null; app.broken = undefined; },
+
+  // The payday in progress, or a new one that hasn't been entered yet.
+  payday() {
+    const { state, flow } = app.data;
+    app.flow ??= createFlow(state, { date: app.today, nextPayday: comingPayday(state, app.today) }, flow ?? undefined);
+    return app.flow;
+  },
+
+  // Home is whatever matters now: setup, a payday that's due, or the everyday number.
+  home(options) {
+    if (app.broken !== undefined) return app.go('broken', {}, options);
+    if (!app.data) return app.go('setup', {}, options);
+    const { period, flow } = app.data;
+    if (flow || !period || period.nextPayday <= app.today) return app.go('payday', {}, options);
+    app.go('home', {}, options);
+  },
+
+  go(next, nextParams = {}, options = {}) {
+    // The phone's back button goes home from any screen.
+    const top = ['home', 'payday', 'setup', 'broken'].includes(next);
+    if (!options.fromBack) history[top || history.state?.inner ? 'replaceState' : 'pushState']({ inner: !top }, '');
+    [name, params] = [next, nextParams];
+    app.draw(options);
+  },
+
+  // Puts focus where it helps: in a field that needs typing, or on the heading,
+  // so a screen reader says what changed.
+  focus(place) {
+    const field = root.querySelector('[data-first] input, input[data-first]');
+    (place && root.querySelector(place) || field || root.querySelector('h1'))?.focus({ preventScroll: true });
+    if (!place) field?.select?.();
+  },
+  settled() { shownAt = performance.now(); },
+
+  draw({ focus, first } = {}) {
+    stop();
+    stop = () => {};
+    screen = screens[name](app, params);
+    root.dataset.step = screen.step ?? name;
+    for (const mark of ['data-moving', 'data-ready', 'data-bills']) root.removeAttribute(mark);
+    root.innerHTML = (app.unsaved ? '<p class="notice" role="alert">This didn’t save. Your phone may be full, or private browsing may be on.</p>' : '') + screen.html;
+    app.settled();
+    scrollTo(0, 0);
+    if (screen.after) stop = screen.after({ focus });
+    else if (!first) app.focus(focus);
+  },
+};
+
+// ---------- Taps and typing ----------
+
+// The next button often lands under the same thumb. The second half of a double
+// tap must not answer a step nobody has read yet. (Keyboard clicks have detail 0.)
+const DOUBLE_TAP = 500;
+
+root.addEventListener('click', (event) => {
+  if (event.detail && performance.now() - shownAt < DOUBLE_TAP) return event.preventDefault();
+  const pressed = event.target.closest('[data-do]');
+  if (pressed) {
+    const action = pressed.dataset.do;
+    if (action === 'home') return app.home();
+    if (action === 'go') return app.go(pressed.dataset.to, { item: pressed.dataset.item });
+    if (action === 'undoChange') { app.undo(); return app.home(); }
+    return screen.do[action](pressed);
+  }
+  const number = event.target.closest('[data-math]');
+  if (!number) return;
+  const open = number.getAttribute('aria-expanded') !== 'true';
+  number.setAttribute('aria-expanded', open);
+  document.getElementById(number.getAttribute('aria-controls')).toggleAttribute('data-open', open);
+  if (number.matches('[data-bills-button]')) {
+    number.textContent = open ? 'Hide bills' : 'Show bills';
+    root.toggleAttribute('data-bills', open);
+  }
+});
+
+// A form's handler returns nothing when all is well, one message for a form with
+// one amount, or { field: message } for a longer form.
+root.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const values = Object.fromEntries(new FormData(form));
+  const errors = screen.submit[form.dataset.submit](values, event.submitter?.value);
+  if (!errors) return;
+  if (typeof errors === 'string') return complain(form.querySelector('.note'), form.elements.amount, errors);
+  form.querySelectorAll('.wrong').forEach((el) => { el.textContent = ''; });
+  form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
+  const entries = Object.entries(errors);
+  for (const [field, words] of entries.reverse()) {
+    const input = form.elements[field];
+    document.getElementById(`${input.id}-error`).textContent = words;
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+  }
+});
+
+function complain(note, input, words) {
+  note.dataset.hint ??= note.textContent;
+  note.textContent = words;
+  note.setAttribute('data-error', '');
+  input.setAttribute('aria-invalid', 'true');
+  input.focus();
+  input.select();
+}
+
+// Fixing a mistake clears its message right away.
+root.addEventListener('input', ({ target }) => {
+  target.removeAttribute('aria-invalid');
+  const wrong = document.getElementById(`${target.id}-error`);
+  if (wrong) wrong.textContent = '';
+  const note = target.form?.querySelector('.note[data-error]');
+  if (!note) return;
+  note.textContent = note.dataset.hint;
+  note.removeAttribute('data-error');
+});
+
+root.addEventListener('change', (event) => screen.changed?.(event.target));
+addEventListener('popstate', () => app.home({ fromBack: true }));
+
+// An app left open overnight wakes up on the right day.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || localToday() === app.today) return;
+  app.today = localToday();
+  if (!app.data?.flow) app.flow = null;
+  if (['home', 'payday', 'days'].includes(name) && !root.querySelector('form')) app.home();
+});
+
+app.home({ first: true });
+
+// Keeps a copy of the app on the device, so it opens with no signal. Browsers only
+// allow this on localhost or an https address.
+navigator.serviceWorker?.register('sw.js').catch(() => {});

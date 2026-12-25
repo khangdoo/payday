@@ -1,0 +1,44 @@
+// One screen: what you're working on, how close it is, and about when you'll get there.
+import { progress, formatMoney, targetFor, averageLeft } from './money.js';
+import { big, button, label, math, toggle, topLine, safe } from './parts.js';
+import { fullDate, plural } from './words.js';
+
+const about = (cents) => formatMoney(Math.round(cents / 100) * 100);
+
+export function progressScreen(app) {
+  const { state } = app.data;
+  const now = progress(state);
+  const average = averageLeft(state);
+  const averageMath = `Your usual ${formatMoney(state.usualPaycheck)} check, minus ${formatMoney(state.foodAndGas)} for food and gas and about ${about(state.usualPaycheck - state.foodAndGas - average)} for bills. Bills are averaged over a year.`;
+
+  const when = () => {
+    if (average <= 0) return 'There’s no finish date yet. Your usual check goes to bills and food, so there’s nothing left over to add.';
+    if (!now.finishDate) return 'At this pace it’s too far off to give a date.';
+    return `You’d finish around ${fullDate(now.finishDate)}, about ${plural(now.paydays, 'payday')} from now.`;
+  };
+
+  const others = state.priorities.map((priority) => {
+    const current = now?.kind === priority.kind;
+    const target = targetFor(state, priority);
+    const owed = state.debts.filter((d) => d.rate >= state.highInterestRate).reduce((sum, d) => sum + d.balance, 0);
+    const reached = priority.kind === 'debt' ? owed === 0 : target !== null && (priority.kind === 'investing' ? state.invested : state.savings) >= target;
+    const goal = priority.kind === 'debt' ? (owed ? `${formatMoney(owed)} owed` : 'Nothing owed') : target === null ? 'No limit' : about(target);
+    return `<li class="piece still">${label({ name: priority.name, note: current ? 'now' : reached ? 'done' : '', amount: goal })}</li>`;
+  }).join('');
+
+  const main = !now
+    ? '<h1 class="result" tabindex="-1">Every goal on your list is full</h1><p class="why">You can add a new target in My plan.</p>'
+    : `<h1 tabindex="-1"><span class="words">${safe(now.name)}</span>${big(now.saved, toggle('average'))}<span class="words">${now.target === null ? 'so far' : now.kind === 'debt' ? `paid off of ${formatMoney(now.target)}` : `of ${about(now.target)}`}</span></h1>
+      ${math('average', `<p>${averageMath}</p>`)}
+      ${now.target ? `<div class="bar" role="img" aria-label="${now.percent}% of the way"><span style="--share:${(now.saved / now.target) * 100}%"></span></div>` : ''}
+      ${now.target === null ? '' : `<p class="rest">${when()}</p><p class="why">This is an estimate${average > 0 ? `. It uses the ${about(average)} you’d have left from an average payday over a year` : ''}.</p>`}`;
+
+  return {
+    html: `${topLine('Progress', button('home', 'Close'))}
+      <section class="day" aria-label="Progress">${main}
+        <h2>Your list, in order</h2><ul>${others}</ul>
+        <div class="bottom actions">${button('go', 'Change my list', 'quiet', 'data-to="edit" data-item="priorities"')}</div>
+      </section>`,
+    do: {},
+  };
+}

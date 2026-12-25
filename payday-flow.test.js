@@ -11,6 +11,7 @@ const start = (paycheck, changes = {}) => {
 };
 const says = (flow) => {
   const { step, move, message } = flow.view();
+  if (step === 'short') return [step, flow.view().short.gap];
   return move ? [step, move.amount, move.place] : [step, message.title];
 };
 
@@ -55,8 +56,8 @@ describe('the kinds of payday', () => {
   });
 
   test('not enough for bills shows the exact gap, even for a $0 paycheck', () => {
-    assert.deepEqual(says(start('900')), ['short', 'This check is $110 short']);
-    assert.match(start('0').view().message.text, /savings can cover \$180 of it/);
+    assert.deepEqual(says(start('900')), ['short', '$110']);
+    assert.equal(start('0').view().short.savings, 'Savings can cover $180 of it. You’d still need $830.');
   });
 
   test('every goal full, with no investing on the list', () => {
@@ -175,4 +176,41 @@ describe('the slip animation', () => {
     flow.moved();
     assert.equal(flow.view().slip, null);
   });
+});
+
+describe('a check that is too small', () => {
+  test('says the gap, what it misses and what savings can do', () => {
+    const { short } = start('900').view();
+assert.equal(short.text, 'It doesn’t fully cover Rent, due January 5 and Phone, due January 15.');
+    assert.equal(short.savings, 'Savings can cover all of it and still have $70.');
+  });
+  test('savings only moves if the person says so', () => {
+    const flow = start('900');
+    flow.useSavings();
+    assert.deepEqual(says(flow), ['finished', 'You’re covered until January 15']);
+    assert.equal(flow.result().savings, 7_000);
+    assert.equal(flow.period(null).short, 0);
+    flow.undo();
+    flow.keepSavings();
+    assert.deepEqual(says(flow), ['finished', '$110 still to find']);
+    assert.equal(flow.result().savings, 18_000);
+    assert.equal(flow.period(null).short, 11_000);
+  });
+  test('works with no savings, no bills and a $0 check', () => {
+    assert.equal(start('0', { savings: 0 }).view().short.fromSavings, '');
+    const flow = start('0', { savings: 0, bills: [] });
+    flow.keepSavings();
+    assert.equal(says(flow)[1], '$260 still to find');
+  });
+});
+
+test('a payday can be saved half done and picked up again', () => {
+  const flow = start('3000');
+  flow.moved();
+  const again = createFlow(state, today, JSON.parse(JSON.stringify(flow.snapshot())));
+  assert.deepEqual(says(again), says(flow));
+  again.moved();
+  again.undo();
+  again.undo();
+  assert.deepEqual(says(again), ['ask', '$320', 'starter savings']);
 });

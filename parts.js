@@ -1,0 +1,44 @@
+// The small pieces of HTML every screen shares.
+import { formatMoney } from './money.js';
+
+// People type their own names for things, so they're shown as text, never as code.
+export const safe = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// A number that opens its math right below it.
+export const math = (key, content) => `<div class="explain" id="math-${key}"><div>${content}</div></div>`;
+export const toggle = (key) => `data-math aria-expanded="false" aria-controls="math-${key}"`;
+
+export const button = (action, words, look = 'quiet', extra = '') =>
+  `<button type="button" class="${look}" data-do="${action}" ${extra}>${words}</button>`;
+
+export const label = ({ name, note, amount }) =>
+  `<span class="name">${safe(name)}${note ? ` <small>${safe(note)}</small>` : ''}</span><span class="amount">${safe(amount)}</span>`;
+
+// The line above the paper: where you are on the left, one small action on the right.
+export const topLine = (words, action = '') => `<div class="from"><p><span>${words}</span>${action}</p></div>`;
+
+export const big = (cents, extra = '') => {
+  const text = formatMoney(cents);
+  return `<button type="button" class="big" ${extra} style="--digits:${text.length}">${text}</button>`;
+};
+
+// ---------- Typing ----------
+
+const plain = (cents) => (cents === null || cents === undefined ? '' : String(cents / 100));
+
+export const moneyField = (label, cents, name = 'amount') => `<span class="field"><span aria-hidden="true">$</span><input name="${name}"
+  inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="${label}, in dollars" aria-describedby="note" value="${plain(cents)}"></span>`;
+
+// One labeled line in a form. Types: money, text, date, percent, day, choice, check.
+export function line({ name, label, type = 'text', value, options, min, max, hint }) {
+  if (type === 'check') return `<label class="line check"><input type="checkbox" name="${name}" ${value ? 'checked' : ''}><span>${label}</span></label>`;
+  const id = `field-${name}`;
+  const about = `aria-describedby="${id}-error${hint ? ` ${id}-hint` : ''}"`;
+  const input = type === 'choice'
+    ? `<select id="${id}" name="${name}" ${about}>${options.map(([key, words]) => `<option value="${key}" ${key === value ? 'selected' : ''}>${words}</option>`).join('')}</select>`
+    : type === 'date'
+      ? `<input id="${id}" name="${name}" type="date" ${about} value="${value ?? ''}" ${min ? `min="${min}"` : ''} ${max ? `max="${max}"` : ''}>`
+      : `<span class="typed">${type === 'money' ? '<span aria-hidden="true">$</span>' : ''}<input id="${id}" name="${name}" ${about} autocomplete="off"
+          ${type === 'text' ? 'maxlength="40"' : `inputmode="${type === 'day' ? 'numeric' : 'decimal'}"`} value="${type === 'money' ? plain(value) : safe(value ?? '')}">${type === 'percent' ? '<span aria-hidden="true">%</span>' : ''}</span>`;
+  return `<div class="line"><label for="${id}">${label}</label>${input}${hint ? `<p class="hint-line" id="${id}-hint">${hint}</p>` : ''}<p class="wrong" id="${id}-error"></p></div>`;
+}

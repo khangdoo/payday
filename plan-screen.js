@@ -1,0 +1,326 @@
+// My plan: everything the app knows, and the forms that change it. Also the
+// person's data: save a copy, bring one back, or delete it all.
+import { parseMoney, formatMoney, defaultPriorities, targetFor, addDays, comingPayday, billsDue } from './money.js';
+import { button, label, line, topLine, safe } from './parts.js';
+import { undoButton } from './home-screen.js';
+import { exportText, read } from './store.js';
+import { monthDay, ordinal, plural } from './words.js';
+
+const row = (item, facts) => `<li class="piece"><button type="button" data-do="go" data-to="edit" data-item="${safe(item)}">${label(facts)}</button></li>`;
+const add = (item, words) => `<li class="piece add"><button type="button" data-do="go" data-to="edit" data-item="${item}">${words}</button></li>`;
+const group = (title, rows, note = '') => `<section class="group"><h2>${title}</h2>${note ? `<p class="note">${note}</p>` : ''}<ul class="paper">${rows}</ul></section>`;
+
+const often = ({ everyDays, monthDays }) => {
+  if (everyDays === 7) return 'Every week';
+  if (everyDays) return everyDays === 14 ? 'Every 2 weeks' : `Every ${everyDays} days`;
+  return monthDays.length === 1 ? `Monthly, on the ${ordinal(monthDays[0])}` : `The ${monthDays.map(ordinal).join(' and ')}`;
+};
+
+// One-time bills that have been paid don't need to be listed.
+const waiting = (state) => state.bills.filter((bill) => !bill.date || !state.billsCoveredThrough || bill.date > state.billsCoveredThrough);
+
+export function planScreen(app) {
+  if (!app.data.seenPlan) app.change({ seenPlan: true }, null);
+  const { state } = app.data;
+  return {
+    html: `${topLine(`<b>My plan</b>`, `<span class="pair">${undoButton(app)}${button('home', 'Close')}</span>`)}
+      <h1 class="sr" tabindex="-1">My plan</h1>
+      ${group('Pay', row('pay', { name: 'Usual paycheck', note: often(state.schedule), amount: formatMoney(state.usualPaycheck) })
+        + row('food', { name: 'Food and gas', note: 'each payday', amount: formatMoney(state.foodAndGas) }))}
+      ${group('Bills', waiting(state).map((bill) => row(`bill:${bill.id}`, { name: bill.name, note: bill.date ? `once, ${monthDay(bill.date)}` : `the ${ordinal(bill.dueDay)}`, amount: formatMoney(bill.amount) })).join('') + add('bill:new', 'Add a bill'))}
+      ${group('Savings and debts', row('savings', { name: 'Savings', amount: formatMoney(state.savings) })
+        + state.debts.filter((debt) => debt.balance > 0).map((debt) => row(`debt:${debt.id}`, { name: debt.name, note: `${debt.rate}% interest`, amount: formatMoney(debt.balance) })).join('') + add('debt:new', 'Add a debt'))}
+      ${group('Where extra money goes, in order', state.priorities.map((p) => {
+        const target = targetFor(state, p);
+        return row('priorities', { name: p.name, amount: p.kind === 'debt' ? `${state.highInterestRate}% and up` : target === null ? 'No limit' : formatMoney(Math.round(target / 100) * 100) });
+      }).join(''))}
+      <div class="others">${button('go', 'Save, bring back or delete my data', 'quiet', 'data-to="data"')}</div>
+      <p class="fine">Payday is for learning, not financial advice. Everything stays on this device.</p>`,
+    do: {},
+  };
+}
+
+// ---------- Forms ----------
+
+const money = (values, name, errors, { zero = true } = {}) => {
+  const cents = parseMoney(values[name]);
+  if (cents === null || (!zero && !cents)) errors[name] = 'Enter a dollar amount, like 85.';
+  return cents;
+};
+const words = (values, name, errors) => {
+  if (!values[name].trim()) errors[name] = 'Give it a name.';
+  return values[name].trim();
+};
+const dayOf = (text) => (/^\d{1,2}$/.test(text.trim()) && +text >= 1 && +text <= 31 ? +text : null);
+const wrong = (errors) => Object.keys(errors).length > 0;
+
+// Each form: what to ask, and how the answers change the plan.
+const forms = {
+  pay: ({ state, today }) => {
+    const { everyDays, monthDays = [] } = state.schedule;
+    const now = everyDays === 7 ? '7' : everyDays ? '14' : String(monthDays.length);
+    return {
+      title: 'Your pay',
+      fields: [
+        { name: 'usual', label: 'Usual paycheck', type: 'money', value: state.usualPaycheck, hint: 'If it changes a lot, use a low one. The app plans later bills with it.' },
+        { name: 'often', label: 'How often', type: 'choice', value: now, options: [['7', 'Every week'], ['14', 'Every 2 weeks'], ['2', 'Twice a month'], ['1', 'Once a month']] },
+        { name: 'day1', label: 'Day of the month', type: 'day', value: monthDays[0] ?? '', on: ['1', '2'], hint: 'For the last day of the month, use 31.' },
+        { name: 'day2', label: 'Second day', type: 'day', value: monthDays[1] ?? '', on: ['2'] },
+        { name: 'next', label: 'Next payday', type: 'date', value: comingPayday(state, today), min: addDays(today, 1), on: ['7', '14'] },
+      ],
+      save(values, errors) {
+        const usualPaycheck = money(values, 'usual', errors);
+        if (values.often === '7' || values.often === '14') {
+          if (!(values.next > today)) errors.next = 'Pick a date after today.';
+          return { ...state, usualPaycheck, schedule: { everyDays: +values.often }, nextPayday: values.next };
+        }
+        const days = (values.often === '2' ? ['day1', 'day2'] : ['day1']).map((name) => {
+          const day = dayOf(values[name]);
+          if (!day) errors[name] = 'Enter a day from 1 to 31.';
+          return day;
+        });
+        const schedule = { monthDays: days };
+        return { ...state, usualPaycheck, schedule, nextPayday: wrong(errors) ? null : comingPayday({ schedule, nextPayday: null }, today) };
+      },
+    };
+  },
+
+  food: ({ state }) => ({
+    title: 'Food and gas',
+    fields: [{ name: 'food', label: 'Needed each payday', type: 'money', value: state.foodAndGas, hint: 'Include anything you buy every week, like diapers or bus fare.' }],
+    save: (values, errors) => ({ ...state, foodAndGas: money(values, 'food', errors) }),
+  }),
+
+  savings: ({ state }) => ({
+    title: 'Savings',
+    fields: [{ name: 'savings', label: 'What’s in savings now', type: 'money', value: state.savings }],
+    save: (values, errors) => ({ ...state, savings: money(values, 'savings', errors) }),
+  }),
+
+  bill: ({ state, today }, id) => {
+    const bill = state.bills.find((b) => String(b.id) === id);
+    const next = bill && (bill.date ?? billsDue([bill], addDays(today, -1), addDays(today, 62))[0]?.due);
+    return {
+      title: bill ? bill.name : 'Add a bill',
+      fields: [
+        { name: 'name', label: 'Name', value: bill?.name },
+        { name: 'amount', label: 'Amount', type: 'money', value: bill?.amount, hint: 'For a debt, use the smallest payment allowed.' },
+        { name: 'date', label: 'Next due', type: 'date', value: next, min: bill ? undefined : today },
+        { name: 'monthly', label: 'Repeats every month', type: 'check', value: !bill?.date },
+      ],
+      save(values, errors) {
+        const facts = { id: bill?.id ?? crypto.randomUUID(), name: words(values, 'name', errors), amount: money(values, 'amount', errors, { zero: false }) };
+        if (!values.date) errors.date = 'Pick the next date it’s due.';
+        // Editing an amount keeps "the 31st" even when this month is shorter.
+        const day = values.date === next && bill?.dueDay ? bill.dueDay : Number(values.date.slice(8));
+        const saved = values.monthly ? { ...facts, dueDay: day } : { ...facts, date: values.date };
+        return { ...state, bills: bill ? state.bills.map((b) => (b === bill ? saved : b)) : [...state.bills, saved] };
+      },
+      remove: bill && (() => ({ ...state, bills: state.bills.filter((b) => b !== bill) })),
+    };
+  },
+
+  debt: ({ state }, id) => {
+    const debt = state.debts.find((d) => String(d.id) === id);
+    return {
+      title: debt ? debt.name : 'Add a debt',
+      note: 'Add its smallest payment as a bill too, so it’s always covered.',
+      fields: [
+        { name: 'name', label: 'Name', value: debt?.name },
+        { name: 'balance', label: 'What you owe', type: 'money', value: debt?.balance },
+        { name: 'rate', label: 'Interest rate', type: 'percent', value: debt?.rate, hint: 'It’s on your statement, often called APR.' },
+      ],
+      save(values, errors) {
+        const balance = money(values, 'balance', errors, { zero: Boolean(debt) });
+        const rate = Number(values.rate.trim().replace(/%$/, ''));
+        if (!values.rate.trim() || !(rate >= 0 && rate <= 1000)) errors.rate = 'Enter a percent, like 24.9.';
+        const saved = { id: debt?.id ?? crypto.randomUUID(), name: words(values, 'name', errors), balance, rate, startBalance: Math.max(debt?.startBalance ?? 0, balance ?? 0) };
+        return { ...state, debts: debt ? state.debts.map((d) => (d === debt ? saved : d)) : [...state.debts, saved] };
+      },
+      remove: debt && (() => ({ ...state, debts: state.debts.filter((d) => d !== debt) })),
+    };
+  },
+
+  priority: ({ state }, kind) => {
+    const priority = state.priorities.find((p) => p.kind === kind);
+    const suggested = defaultPriorities().find((p) => p.kind === kind);
+    const target = targetFor(state, priority);
+    return {
+      title: priority.name,
+      back: 'priorities',
+      fields: [
+        { name: 'name', label: 'Name', value: priority.name },
+        kind === 'debt'
+          ? { name: 'rate', label: 'Pay extra on debts at or above', type: 'percent', value: state.highInterestRate }
+          : { name: 'target', label: 'Target', type: 'money', value: priority.target ?? null, hint: kind === 'expenses' ? `Leave it empty to use 3 months of your bills and food, about ${formatMoney(Math.round((target ?? 0) / 100) * 100)} now.` : kind === 'investing' ? 'Leave it empty for no limit.' : `Many people start with ${formatMoney(suggested.target)}.` },
+      ],
+      save(values, errors) {
+        const { target: _, ...rest } = priority;
+        const saved = { ...rest, name: words(values, 'name', errors) };
+        let { highInterestRate } = state;
+        if (kind === 'debt') {
+          highInterestRate = Number(values.rate.trim().replace(/%$/, ''));
+          if (!values.rate.trim() || !(highInterestRate >= 0 && highInterestRate <= 1000)) errors.rate = 'Enter a percent, like 10.';
+        } else if (values.target.trim() || kind === 'starter') saved.target = money(values, 'target', errors);
+        return { ...state, highInterestRate, priorities: state.priorities.map((p) => (p === priority ? saved : p)) };
+      },
+    };
+  },
+};
+
+export function editScreen(app, { item }) {
+  if (item === 'priorities') return orderScreen(app);
+  const [kind, id] = item.split(/:(.*)/s);
+  const form = forms[kind]({ state: app.data.state, today: app.today }, id);
+  const leave = () => (form.back ? app.go('edit', { item: form.back }) : app.go('plan'));
+  const show = (often) => form.fields.forEach(({ name, on }) => {
+    if (on) app.root.querySelector(`[name="${name}"]`).closest('.line').hidden = !on.includes(often);
+  });
+  return {
+    html: `${topLine('My plan', button('leave', 'Cancel'))}
+      <form class="paper entry" data-submit="save" novalidate>
+        <h1 tabindex="-1">${safe(form.title)}</h1>
+        ${form.note ? `<p class="note">${form.note}</p>` : ''}
+        ${form.fields.map(line).join('')}
+        <div class="actions"><button class="primary">Save</button>${form.remove ? `<div class="others">${button('remove', 'Remove')}</div>` : ''}</div>
+      </form>`,
+    after: () => { const often = app.root.querySelector('[name=often]'); if (often) show(often.value); app.focus(); return () => {}; },
+    changed: (input) => { if (input.name === 'often') show(input.value); },
+    submit: {
+      save: (values) => {
+        const errors = {};
+        const state = form.save(values, errors);
+        if (wrong(errors)) return errors;
+        // This payday's money is already planned, so a new bill due before the next
+        // one can't wait for the next check. The surprise bill screen covers it.
+        const covered = app.data.state.billsCoveredThrough;
+        const early = item === 'bill:new' && covered && values.date <= covered && values.date >= app.today;
+        const added = early && state.bills.at(-1);
+        if (!early || values.monthly) app.change({ state }, 'Undo change');
+        app.flow = null;
+        if (early) return void app.go('surprise', { bill: { name: added.name, amount: added.amount, date: values.date } });
+        leave();
+      },
+    },
+    do: {
+      leave,
+      remove: () => { app.change({ state: form.remove() }, 'Undo remove'); app.flow = null; leave(); },
+    },
+  };
+}
+
+// Up and down buttons instead of dragging, so it works one-handed and by voice.
+function orderScreen(app) {
+  const { state } = app.data;
+  const last = state.priorities.length - 1;
+  const arrow = (up) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${up ? 'M6 14l6-6 6 6' : 'M6 10l6 6 6-6'}"/></svg>`;
+  return {
+    html: `${topLine('My plan', button('plan', 'Close'))}
+      <section class="day" aria-label="Your list"><h1 tabindex="-1">Where extra money goes</h1>
+      <p class="why">It fills the first one, then moves down the list.</p>
+      <ol class="order">${state.priorities.map((p, i) => `<li class="piece"><button type="button" class="open" data-do="go" data-to="edit" data-item="priority:${p.kind}">${label({ name: p.name, amount: 'Edit' })}</button>
+        <button type="button" class="move" data-do="move" data-i="${i}" data-by="-1" aria-label="Move ${safe(p.name)} up" ${i ? '' : 'disabled'}>${arrow(true)}</button>
+        <button type="button" class="move" data-do="move" data-i="${i}" data-by="1" aria-label="Move ${safe(p.name)} down" ${i === last ? 'disabled' : ''}>${arrow(false)}</button></li>`).join('')}</ol>
+      </section>`,
+    do: {
+      plan: () => app.go('plan'),
+      move: ({ dataset }) => {
+        const [i, by] = [Number(dataset.i), Number(dataset.by)];
+        const priorities = [...state.priorities];
+        [priorities[i], priorities[i + by]] = [priorities[i + by], priorities[i]];
+        app.change({ state: { ...state, priorities } }, 'Undo change');
+        app.flow = null;
+        // Focus follows the item, so pressing again keeps moving it.
+        const at = i + by;
+        const way = (by < 0 && at === 0) || (by > 0 && at === last) ? -by : by;
+        app.draw({ focus: `[data-do="move"][data-i="${at}"][data-by="${way}"]` });
+      },
+    },
+  };
+}
+
+// ---------- The person's data ----------
+
+export function dataScreen(app, { confirm, incoming, message } = {}) {
+  const has = Boolean(app.data);
+  const close = button(has ? 'plan' : 'home', 'Close');
+
+  if (confirm === 'replace') {
+    const { state } = incoming;
+    return {
+      html: `${topLine('My data', close)}<section class="day" aria-label="Bring back a copy"><h1 tabindex="-1">Use this copy?</h1>
+        <p class="why">It has ${plural(state.bills.length, 'bill')}, ${plural(state.debts.length, 'debt')} and ${formatMoney(state.savings)} in savings.${has ? ' It replaces everything here now.' : ''}</p>
+        <div class="bottom actions">${button('replace', 'Use this copy', 'primary')}<div class="others">${button('data', 'Cancel')}</div></div></section>`,
+      do: { plan: () => app.go('plan'), data: () => app.go('data'), replace: () => { const { state, period } = incoming; app.broken = undefined; app.flow = null; if (has) app.change({ state, period, flow: null }, 'Undo bring back'); else app.start({ version: 1, state, period, flow: null, undo: null }); app.home(); } },
+    };
+  }
+  if (confirm === 'delete') {
+    return {
+      html: `${topLine('My data', close)}<section class="day" aria-label="Delete everything"><h1 tabindex="-1">Delete everything?</h1>
+        <p class="why">Your bills, savings, debts and paydays will be gone from this device. This is the one thing Payday can’t undo.</p>
+        <div class="bottom actions">${button('erase', 'Delete everything', 'primary')}<div class="others">${button('data', 'Keep my data')}</div></div></section>`,
+      do: { plan: () => app.go('plan'), data: () => app.go('data'), erase: () => { app.erase(); app.home(); } },
+    };
+  }
+
+  return {
+    html: `${topLine('My data', close)}<section class="day" aria-label="My data"><h1 tabindex="-1">Your data stays here</h1>
+      <p class="why">It’s saved on this device and nowhere else. If you lose the device or clear the browser, it’s gone, so keep a copy somewhere safe.</p>
+      <p class="rest" role="status">${message ? safe(message) : ''}</p>
+      <div class="bottom actions">${has ? button('export', 'Save a copy', 'primary') : ''}
+        <div class="others">${button('choose', 'Bring back a copy')}${has ? button('delete', 'Delete everything') : ''}</div>
+        <input type="file" accept=".json,application/json" hidden></div></section>`,
+    do: {
+      plan: () => app.go('plan'),
+      delete: () => app.go('data', { confirm: 'delete' }),
+      choose: () => app.root.querySelector('input[type=file]').click(),
+      export: async () => {
+        const file = new File([exportText(app.data)], `payday-export-${app.today}.json`, { type: 'application/json' });
+        try {
+          const saved = await saveFile(file);
+          if (saved) app.go('data', { message: 'Your copy is saved. It isn’t locked, so keep it private.' });
+        } catch {
+          app.go('data', { message: 'The copy didn’t save. Try again.' });
+        }
+      },
+    },
+    changed: async (input) => {
+      const [file] = input.files ?? [];
+      if (!file) return;
+      try {
+        if (file.size > 2_000_000) throw new Error();
+        app.go('data', { confirm: 'replace', incoming: read(await file.text()) });
+      } catch {
+        app.go('data', { message: 'That file didn’t work. Choose one that starts with payday-export.' });
+      }
+    },
+  };
+}
+
+// Phones get the share sheet, where "Save to Files" is. Computers download it.
+async function saveFile(file) {
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; } catch (error) {
+      if (error.name === 'AbortError') return false; // they closed it
+      throw error;
+    }
+  }
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  return true;
+}
+
+// Saved data that can't be read. It's never thrown away without asking.
+export function brokenScreen(app) {
+  return {
+    html: `${topLine('Payday')}<section class="day" aria-label="Problem"><h1 tabindex="-1">Your saved data can’t be opened</h1>
+      <p class="why">Something changed it. If you kept a copy, you can bring it back. Starting over deletes what’s here.</p>
+      <div class="bottom actions">${button('go', 'Bring back a copy', 'primary', 'data-to="data"')}
+        <div class="others">${button('keep', 'Save the damaged file')}${button('over', 'Start over')}</div></div></section>`,
+    do: {
+      keep: () => saveFile(new File([app.broken], 'payday-export-damaged.json', { type: 'application/json' })).catch(() => {}),
+      over: () => { app.erase(); app.home(); },
+    },
+  };
+}

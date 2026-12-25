@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   newState, defaultPriorities, parseMoney, formatMoney, addDays, daysBetween, paydayAfter,
   billsDue, planPayday, changeAmount, finishPayday, coverSurprise, averageLeft, progress,
-  monthlyExpenses,
+  monthlyExpenses, comingPayday, startPeriod, foodLeft, dayByDay,
 } from './money.js';
 
 const $ = (dollars) => Math.round(dollars * 100);
@@ -364,11 +364,63 @@ describe('5,000 made-up lives', () => {
         if (!plan.shortfall && plan.laterGap === 0) safeThrough = plan.laterPeriods.at(-1).end;
         if (plan.hold) holds++;
 
+        // Day by day, the balance ends on exactly the money that's held or missing.
+        const moved = plan.moves.reduce((s, m) => s + m.amount, 0);
+        const period = startPeriod(null, plan, { moved });
+        assert.equal(dayByDay(period).at(-1).balance, period.hold + period.kept - period.short, where);
+
         state = finishPayday(state, plan, 'done');
         assert.ok(state.savings >= 0 && state.debts[0].balance >= 0, where);
         date = nextPayday;
       }
     }
     assert.ok(holds > 500, `only ${holds} paydays held money, so this test proves little`);
+  });
+});
+
+describe('between paydays', () => {
+  const bills = [monthly('Rent', 700, 5), monthly('Phone', 50, 15)];
+  const plan = planPayday(person({ bills }), jan1());
+  const period = startPeriod(null, plan, { moved: $(390) });
+
+  test('money drops by food each day and by each bill on its day', () => {
+    const days = dayByDay(period);
+    assert.equal(days.length, 15);
+    assert.equal(period.opening, $(1010));
+    assert.equal(days[0].balance, $(1010) - Math.round($(260) / 14));
+    assert.equal(days[3].balance - days[4].balance - (foodLeft(period, '2027-01-05') - foodLeft(period, '2027-01-06')), $(700));
+    assert.deepEqual(names(days[14].bills), ['Phone']); // due on payday
+    assert.equal(days[14].balance, 0);
+  });
+
+  test('food and gas is spread evenly and ends at zero', () => {
+    assert.equal(foodLeft(period, '2027-01-01'), $(260));
+    assert.equal(foodLeft(period, '2027-01-08'), $(130));
+    assert.equal(foodLeft(period, '2027-01-15'), 0);
+    assert.equal(foodLeft(period, '2027-02-15'), 0);
+  });
+
+  test('an early check adds to what is already there and counts nothing twice', () => {
+    const state = finishPayday(person({ bills }), plan, 'done');
+    const early = planPayday(state, { paycheck: $(200), date: '2027-01-08', nextPayday: '2027-01-15' });
+    assert.equal(early.left, $(200));
+    const both = startPeriod(period, early, { moved: $(200) });
+    assert.deepEqual(names(both.bills), ['Phone']);
+    assert.equal(both.opening, dayByDay(period)[6].balance);
+    assert.equal(dayByDay(both).at(-1).balance, 0);
+  });
+
+  test('savings used on a short check closes the gap', () => {
+    const short = planPayday(person({ bills, savings: $(500) }), jan1($(900)));
+    assert.equal(dayByDay(startPeriod(null, short)).at(-1).balance, -$(110));
+    assert.equal(dayByDay(startPeriod(null, short, { fromSavings: $(110) })).at(-1).balance, 0);
+  });
+
+  test('the next payday follows the schedule, even after a long break', () => {
+    const at = (nextPayday, schedule) => ({ nextPayday, schedule });
+    assert.equal(comingPayday(at('2027-01-15', { everyDays: 14 }), '2027-01-10'), '2027-01-15');
+    assert.equal(comingPayday(at('2027-01-15', { everyDays: 14 }), '2027-01-15'), '2027-01-29');
+    assert.equal(comingPayday(at('2027-01-15', { everyDays: 14 }), '2027-03-01'), '2027-03-12');
+    assert.equal(comingPayday(at(null, { monthDays: [31] }), '2027-02-01'), '2027-02-28');
   });
 });
