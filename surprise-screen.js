@@ -22,6 +22,7 @@ export function surpriseScreen(app, { bill, draft, plan: from } = {}) {
     };
   }
 
+  const many = bill.name === 'New bills';
   const plan = coverSurprise(state, bill.amount, running ? Math.max(0, period.kept) : 0);
   const { fromPayday, fromSavings, gap, savingsAfter, paydaysToRefill } = plan;
   const refill = !fromSavings ? '' : paydaysToRefill === null
@@ -48,19 +49,19 @@ export function surpriseScreen(app, { bill, draft, plan: from } = {}) {
     do: {
       back,
       cover: () => {
-        // A monthly bill added in My plan joins the list too. This one is handled here.
-        let next = { ...state, savings: savingsAfter, bills: from?.monthly ? [...state.bills, from.bill] : state.bills };
+        // Monthly bills added in My plan join the list too. What's due now is handled here.
+        let next = { ...state, savings: savingsAfter, bills: from ? [...state.bills, ...from.bills] : state.bills };
         const first = addDays(through, 1);
-        if (gap) next = withBill(next, { name: gap < bill.amount ? `Rest of ${bill.name}` : bill.name, amount: gap, date: first, rest: true });
+        if (gap) next = withBill(next, { name: gap < bill.amount ? `Rest of ${many ? 'new bills' : bill.name}` : bill.name, amount: gap, date: first, rest: true });
         const spent = fromPayday && { ...period, kept: period.kept - fromPayday, bills: [...period.bills, { name: bill.name, amount: fromPayday, due: bill.date < app.today ? app.today : bill.date }] };
-        finish({ state: next, ...(spent ? { period: spent } : {}) }, gap ? '' : `${bill.name} is covered.${fromSavings ? ` Savings is at ${formatMoney(savingsAfter)}.` : ''}`);
+        finish({ state: next, ...(spent ? { period: spent } : {}) }, gap ? '' : `${bill.name} ${many ? 'are' : 'is'} covered.${fromSavings ? ` Savings is at ${formatMoney(savingsAfter)}.` : ''}`);
       },
     },
   };
 
   function finish(changes, note) { app.change(changes, 'Undo bill'); app.flow = null; app.home({ note }); }
   function back() {
-    if (from) app.go('edit', { item: 'bill:new', draft: { ...bill, monthly: from.monthly } });
+    if (from) app.go('edit', from.back);
     else app.go('surprise', { draft: bill });
   }
 }

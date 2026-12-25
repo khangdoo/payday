@@ -92,7 +92,7 @@ export function homeScreen(app, { note, grow } = {}) {
       ${note ? `<p class="rest">${safe(note)}</p>` : ''}
       ${why ? `<p class="why">${why}</p>` : ''}
       ${extra ? `<p class="rest">${extra}</p>` : ''}
-      ${owed.map((bill) => `<div class="owed"><p class="rest">${safe(bill.name)} ${bill.name === 'Other bills' ? 'still need' : 'still needs'} ${formatMoney(bill.amount)}. It comes first next payday.</p>${button('paidRest', 'I paid it', 'quiet', `data-id="${safe(bill.id)}"`)}</div>`).join('')}
+      ${owed.map((bill) => `<div class="owed"><p class="rest">${safe(bill.name)} ${/bills$/.test(bill.name) ? 'still need' : 'still needs'} ${formatMoney(bill.amount)}. It comes first next payday.</p>${button('paidRest', 'I paid it', 'quiet', `data-id="${safe(bill.id)}"`)}</div>`).join('')}
       <div class="tell">${change}${tell}</div>
       <button type="button" class="outline" data-do="paid">I got paid</button>
     </section>
