@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   newState, defaultPriorities, parseMoney, formatMoney, addDays, daysBetween, paydayAfter,
   billsDue, planPayday, changeAmount, finishPayday, coverSurprise, averageLeft, progress,
-  monthlyExpenses, comingPayday, startPeriod, foodLeft, dayByDay,
+  monthlyExpenses, comingPayday, startPeriod, carryOver, foodLeft, dayByDay,
 } from './money.js';
 
 const $ = (dollars) => Math.round(dollars * 100);
@@ -387,10 +387,15 @@ describe('between paydays', () => {
     const days = dayByDay(period);
     assert.equal(days.length, 15);
     assert.equal(period.opening, $(1010));
-    assert.equal(days[0].balance, $(1010) - Math.round($(260) / 14));
-    assert.equal(days[3].balance - days[4].balance - (foodLeft(period, '2027-01-05') - foodLeft(period, '2027-01-06')), $(700));
+    assert.equal(days[0].balance, $(1010));
+    assert.equal(days[3].balance - days[4].balance - (foodLeft(period, '2027-01-04') - foodLeft(period, '2027-01-05')), $(700));
     assert.deepEqual(names(days[14].bills), ['Phone']); // due on payday
     assert.equal(days[14].balance, 0);
+    // The balance is always the food and the bills still to come, so both views agree.
+    days.forEach((day, i) => {
+      const later = days.slice(i + 1).flatMap((d) => d.bills).reduce((sum, bill) => sum + bill.amount, 0);
+      assert.equal(day.balance, foodLeft(period, day.date) + later + period.hold + period.kept);
+    });
   });
 
   test('food and gas is spread evenly and ends at zero', () => {
@@ -406,13 +411,32 @@ describe('between paydays', () => {
     assert.equal(early.left, $(200));
     const both = startPeriod(period, early, { moved: $(200) });
     assert.deepEqual(names(both.bills), ['Phone']);
-    assert.equal(both.opening, dayByDay(period)[6].balance);
+    assert.equal(both.opening, dayByDay(period)[7].balance);
     assert.equal(dayByDay(both).at(-1).balance, 0);
+  });
+
+  test('bills a check didn’t reach come first next payday', () => {
+    const state = person({ bills, savings: $(50) });
+    const short = planPayday(state, jan1($(900)));
+    for (const [help, owed] of [[0, [['Rest of Rent', $(60)], ['Phone', $(50)]]], [$(50), [['Rest of Rent', $(10)], ['Phone', $(50)]]], [$(110), []]]) {
+      const next = carryOver(finishPayday(state, { ...short, moves: [], shortfall: null }, 'done'), short, help);
+      const rest = next.bills.filter((bill) => bill.rest);
+      assert.deepEqual(rest.map((bill) => [bill.name, bill.amount]), owed);
+      const then = planPayday(next, { paycheck: $(900), date: '2027-01-15', nextPayday: '2027-01-29' });
+      assert.equal(then.billsTotal, $(110) - help);
+      const period = startPeriod(null, short, { fromSavings: help });
+      assert.ok(dayByDay(period).every((day) => day.balance >= 0));
+      assert.equal(dayByDay(period).at(-1).balance, 0);
+    }
+  });
+
+  test('a check too small for food only plans the food it can buy', () => {
+    const short = planPayday(person({ bills, savings: 0 }), jan1($(100)));
+    assert.equal(startPeriod(null, short).foodAndGas, $(100));
   });
 
   test('savings used on a short check closes the gap', () => {
     const short = planPayday(person({ bills, savings: $(500) }), jan1($(900)));
-    assert.equal(dayByDay(startPeriod(null, short)).at(-1).balance, -$(110));
     assert.equal(dayByDay(startPeriod(null, short, { fromSavings: $(110) })).at(-1).balance, 0);
   });
 

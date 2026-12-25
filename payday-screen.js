@@ -50,12 +50,15 @@ const sheet = ({ slip }) => slip ? `
         <ul>${slip.bills.map((bill) => `<li class="bit">${label({ ...bill, amount: formatMoney(bill.amount) })}</li>`).join('')}</ul>
       </div>
       <div class="count" aria-hidden="true"><span class="lead"><span>What’s left</span><span>Move</span></span><span class="big"></span></div>
-      <div class="guide"><p class="hint">Drag up to go back</p><button type="button" data-finish>Skip to the answer</button></div>` : '';
+      <div class="guide"><p class="hint">Drag up or down</p><button type="button" data-finish>Skip to the answer</button></div>` : '';
+
+// A check that came before the last one ran out. Nothing has to happen yet.
+const early = (app) => app.data.period?.nextPayday > app.today;
 
 // ---------- Screens ----------
 
 const screens = {
-  enter: (v, app) => `${topLine('Payday', undoButton(app))}
+  enter: (v, app) => `${topLine('Payday', early(app) ? button('home', 'Close') : undoButton(app))}
     <form class="paper entry" data-submit="enterPaycheck" novalidate>
       <h1 tabindex="-1">How much is this paycheck?</h1>
       <div data-first>${moneyField('Paycheck', v.paycheck)}</div>
@@ -65,7 +68,7 @@ const screens = {
         <button class="primary">See what to do</button>
         ${v.usual ? `<div class="others">${button('useUsual', `Use my usual, ${v.usual}`)}</div>` : ''}
       </div>
-    </form>${nav()}`,
+    </form>${early(app) ? '' : nav()}`,
 
   ask: (v) => `${from(v)}<div class="tear">${sheet(v)}
     <section class="last" aria-label="What to do next">
@@ -109,12 +112,13 @@ const screens = {
       <div class="bottom actions">
         ${v.short.fromSavings
           ? `${button('useSavings', `I moved ${v.short.fromSavings} from savings`, 'primary')}<div class="others">${button('keepSavings', 'Leave savings alone')}${button('changePaycheck', 'Change paycheck')}</div>`
-          : `${button('keepSavings', 'Okay', 'primary')}<div class="others">${button('changePaycheck', 'Change paycheck')}</div>`}
+          : `${button('keepSavings', 'Okay', 'primary')}<div class="others">${button('addSavings', 'I have savings')}${button('changePaycheck', 'Change paycheck')}</div>`}
       </div>
     </section></div>`,
 
+  // Once the instruction is done, the yellow is gone and the plain paper is left.
   message: (v) => `${from(v)}<div class="tear">${sheet(v)}
-    <section class="last" aria-label="What to do next">
+    <section class="last ${v.canUndo ? 'plain' : ''}" aria-label="What to do next">
       <h1 class="result" tabindex="-1">${safe(v.message.title)}</h1>
       <p class="why">${safe(v.message.text)}</p>
       <div class="bottom actions">${button('done', 'Done', 'primary')}<div class="others">${v.canUndo ? button('undo', 'Undo') : button('changePaycheck', 'Change paycheck')}</div></div>
@@ -128,6 +132,8 @@ export function paydayScreen(app) {
   // Saved at every step, because people leave for their bank app halfway through.
   const keep = () => app.change({ flow: flow.view().step === 'enter' ? null : flow.snapshot() }, null);
   const next = (options) => { keep(); app.draw(options); };
+  // Changing the plan can change the answer, so it's worked out again after.
+  const again = (go) => { const { now, today } = flow.snapshot(); app.flow = null; app.change({ flow: null, again: { paycheck: now.paycheck, until: today.nextPayday } }, null); go(); };
   const step = (action, options) => () => { flow[action](); next(options); };
 
   function after({ focus }) {
@@ -148,7 +154,7 @@ export function paydayScreen(app) {
     changed: (input) => { if (input.name === 'until' && input.value > app.today) flow.setNextPayday(input.value); },
     submit: {
       enterPaycheck: ({ amount, until }) => {
-        if (!(until > app.today)) return 'Pick a next payday after today.';
+        if (!(until > app.today)) return { until: 'Pick a date after today.' };
         flow.setNextPayday(until);
         return flow.enterPaycheck(amount) ?? next();
       },
@@ -170,11 +176,13 @@ export function paydayScreen(app) {
       useSavings: step('useSavings'),
       keepSavings: step('keepSavings'),
       days: () => app.go('days', { period: flow.period(app.data.period) }),
-      // Changing bills starts this payday over, because the answer may change.
-      plan: () => { app.flow = null; app.change({ flow: null }); app.go('plan'); },
+      plan: () => again(() => app.go('plan')),
+      addSavings: () => again(() => app.go('edit', { item: 'savings' })),
       done: () => {
         const period = flow.period(app.data.period);
-        app.change({ state: flow.result(), period, flow: null }, 'Undo payday');
+        const { paycheck } = flow.snapshot().now;
+        const lower = paycheck > 0 && paycheck < app.data.state.usualPaycheck ? paycheck : null;
+        app.change({ state: flow.result(), period, flow: null, lower }, 'Undo payday');
         app.flow = null;
         app.home();
       },

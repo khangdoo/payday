@@ -7,6 +7,8 @@
 //   flow    a payday that isn't finished yet, so leaving for a bank app is safe
 //   playedOn  the last day the slip animation played
 //   seenPlan  whether My plan has been opened
+//   again   { paycheck, until }, a payday to work out again after a plan change
+//   lower   a check smaller than usual, so home can offer to plan with it
 //   undo    { label, date, data }, the way everything was one change ago
 import { checkState, dayByDay } from './money.js';
 
@@ -35,6 +37,12 @@ export function save(data) {
 
 export const erase = () => localStorage.removeItem(KEY);
 
+// Setup answers so far, so looking up a due date never loses them.
+const SETUP = 'payday-setup';
+export function saveSetup(draft) { try { localStorage.setItem(SETUP, JSON.stringify(draft)); } catch { /* it still works until the app closes */ } }
+export function loadSetup() { try { return JSON.parse(localStorage.getItem(SETUP)); } catch { return null; } }
+export const eraseSetup = () => localStorage.removeItem(SETUP);
+
 // Turns saved or imported text back into data. Throws if any of it isn't right,
 // so a damaged file can never give wrong money advice.
 export function read(text) {
@@ -43,7 +51,7 @@ export function read(text) {
   checkState(data.state);
   if (data.period) dayByDay(data.period);
   if (data.period && !dayByDay(data.period).every((day) => Number.isSafeInteger(day.balance))) throw new Error('The amounts are damaged.');
-  return { version: VERSION, state: data.state, period: data.period ?? null, flow: data.flow ?? null, playedOn: data.playedOn ?? null, seenPlan: Boolean(data.seenPlan), undo: data.undo ?? null };
+  return { version: VERSION, state: data.state, period: data.period ?? null, flow: data.flow ?? null, playedOn: data.playedOn ?? null, seenPlan: Boolean(data.seenPlan), again: data.again ?? null, lower: data.lower ?? null, undo: data.undo ?? null };
 }
 
 // The file someone keeps. It leaves out undo and unfinished paydays.

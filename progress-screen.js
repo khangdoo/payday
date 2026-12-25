@@ -17,21 +17,25 @@ export function progressScreen(app) {
     return `You’d finish around ${fullDate(now.finishDate)}, about ${plural(now.paydays, 'payday')} from now.`;
   };
 
+  // The math behind the big number, and separately behind the estimate.
+  const toGo = now?.target ? `${formatMoney(now.saved)} ${now.kind === 'debt' ? 'paid off' : 'in savings'}. ${about(now.target)} minus that leaves ${about(now.target - now.saved)} to go.` : now ? `${formatMoney(now.saved)} moved to investing so far.` : '';
+  const averageNumber = `<button type="button" class="inline" ${toggle('average')}>${about(average)}</button>`;
+
   const others = state.priorities.map((priority) => {
     const current = now?.kind === priority.kind;
     const target = targetFor(state, priority);
     const owed = state.debts.filter((d) => d.rate >= state.highInterestRate).reduce((sum, d) => sum + d.balance, 0);
     const reached = priority.kind === 'debt' ? owed === 0 : target !== null && (priority.kind === 'investing' ? state.invested : state.savings) >= target;
-    const goal = priority.kind === 'debt' ? (owed ? `${formatMoney(owed)} owed` : 'Nothing owed') : target === null ? 'No limit' : about(target);
-    return `<li class="piece still">${label({ name: priority.name, note: current ? 'now' : reached ? 'done' : '', amount: goal })}</li>`;
+    const goal = priority.kind === 'debt' ? (owed ? `${formatMoney(owed)} owed` : state.debts.length ? 'Nothing owed' : 'None added') : target === null ? 'No limit' : about(target);
+    return `<li class="piece still">${label({ name: priority.name, note: current ? 'now' : reached && !(priority.kind === 'debt' && !state.debts.length) ? 'done' : '', amount: goal })}</li>`;
   }).join('');
 
   const main = !now
     ? '<h1 class="result" tabindex="-1">Every goal on your list is full</h1><p class="why">You can add a new target in My plan.</p>'
-    : `<h1 tabindex="-1"><span class="words">${safe(now.name)}</span>${big(now.saved, toggle('average'))}<span class="words">${now.target === null ? 'so far' : now.kind === 'debt' ? `paid off of ${formatMoney(now.target)}` : `of ${about(now.target)}`}</span></h1>
-      ${math('average', `<p>${averageMath}</p>`)}
+    : `<h1 tabindex="-1"><span class="words">${safe(now.name)}</span>${big(now.saved, toggle('saved'))}<span class="words">${now.target === null ? 'so far' : now.kind === 'debt' ? `paid off of ${formatMoney(now.target)}` : `of ${about(now.target)}`}</span></h1>
+      ${math('saved', `<p>${toGo}</p>`)}
       ${now.target ? `<div class="bar" role="img" aria-label="${now.percent}% of the way"><span style="--share:${(now.saved / now.target) * 100}%"></span></div>` : ''}
-      ${now.target === null ? '' : `<p class="rest">${when()}</p><p class="why">This is an estimate${average > 0 ? `. It uses the ${about(average)} you’d have left from an average payday over a year` : ''}.</p>`}`;
+      ${now.target === null ? '' : `<p class="rest">${when()}</p><p class="why">This is an estimate${average > 0 ? `. It uses the ${averageNumber} you’d have left from an average payday over a year` : ''}.</p>${average > 0 ? math('average', `<p>${averageMath}</p>`) : ''}`}`;
 
   return {
     html: `${topLine('Progress', button('home', 'Close'))}

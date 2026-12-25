@@ -8,47 +8,73 @@ import { longDate, monthDay, weekdayDate, shortDate, list, sentences } from './w
 // These balances are estimates, so cents would only make them look exact.
 const about = (cents) => formatMoney(Math.round(cents / 100) * 100);
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-let showing = null; // the last big number, so the next one can count from it
+let showing = null; // home's last number, so a new one can count from it
 
 export const nav = () => `<div class="others nav">${button('go', 'Surprise bill', 'quiet', 'data-to="surprise"')}${button('go', 'Progress', 'quiet', 'data-to="progress"')}${button('go', 'My plan', 'quiet', 'data-to="plan"')}</div>`;
 export const undoButton = (app) => (app.canUndo() ? button('undoChange', app.data.undo.label) : '');
 
 // ---------- The number ----------
 
-export function homeScreen(app) {
-  const { period } = app.data;
+const MOST_BILLS = 3; // more than this fold into one row, as on the slip
+
+export function homeScreen(app, { note } = {}) {
+  const { period, state, lower } = app.data;
   const food = foodLeft(period, app.today);
   const until = monthDay(period.nextPayday);
   const days = dayByDay(period);
   const now = days.find((day) => day.date === app.today) ?? days[0];
-  const next = days.find((day) => day.date >= app.today && day.bills.length);
   // With nothing set aside for food, the useful number is what checking should hold.
   const [above, amount, below, why] = period.foodAndGas
     ? ['For food and gas', food, `until ${until}`, 'This goes down a little each day, as if you spend evenly.']
-    : ['In checking', now.balance, `today, if every bill is paid on time`, ''];
+    : ['In checking', now.balance, `on ${monthDay(app.today)}, if every bill is paid on time`, ''];
+  const owed = state.bills.filter((bill) => bill.rest && bill.date > state.billsCoveredThrough);
   const extra = sentences(
     period.kept > 0 && `You also left ${formatMoney(period.kept)} in checking.`,
     period.hold && `${formatMoney(period.hold)} is held for later bills, so leave that alone.`,
   );
 
+  // What's still attached to the slip: every bill this check has yet to pay.
+  const coming = days.flatMap((day, i) => (day.date < app.today ? [] : day.bills.map((bill) => ({ ...bill, i, date: day.date }))));
+  const shown = coming.length > MOST_BILLS ? coming.slice(0, MOST_BILLS - 1) : coming;
+  const folded = coming.slice(shown.length);
+  const rows = shown.map((bill) => ({ i: bill.i, name: bill.name, note: bill.date === app.today ? 'due today' : weekdayDate(bill.date), amount: bill.amount }));
+  if (folded.length) rows.push({ i: folded[0].i, name: `${folded.length} more bills`, note: `by ${shortDate(folded.at(-1).date)}`, amount: folded.reduce((sum, bill) => sum + bill.amount, 0) });
+
+  // One suggestion at a time, and only when it would change the advice.
+  const tell = owed.length ? ''
+    : lower ? `<p class="why">This check was lower than your usual ${formatMoney(state.usualPaycheck)}.</p>${button('useLower', `Plan with ${formatMoney(lower)} from now on`)}`
+    : app.data.seenPlan ? '' : button('go', 'Add savings and debts', 'quiet', 'data-to="plan"');
+
   const html = `${topLine(longDate(app.today), undoButton(app))}
     <section class="day" aria-label="Today">
       <h1 tabindex="-1"><span class="words">${above}</span>${big(Math.round(amount / 100) * 100, 'data-do="days" aria-description="Shows your money day by day"')}<span class="words">${below}</span></h1>
+      ${note ? `<p class="rest">${safe(note)}</p>` : ''}
       ${why ? `<p class="why">${why}</p>` : ''}
       ${extra ? `<p class="rest">${extra}</p>` : ''}
-      ${period.short > 0 ? `<p class="rest">Bills before then are still ${formatMoney(period.short)} short.</p>` : ''}
-      <div class="bottom">
-        ${next ? `<div class="next"><p>Next bill</p><p class="row">${label({ name: list(next.bills.map((bill) => bill.name)), note: next.date === app.today ? 'due today' : weekdayDate(next.date), amount: formatMoney(next.bills.reduce((sum, bill) => sum + bill.amount, 0)) })}</p></div>`
-          : '<div class="next"><p>No more bills before your next payday.</p></div>'}
-        ${app.data.seenPlan ? '' : `<div class="others tell">${button('go', 'Tell Payday about savings and debts', 'quiet', 'data-to="plan"')}</div>`}
-        <div class="actions">${button('paid', 'I got paid', 'primary')}${nav()}</div>
-      </div>
+      ${owed.map((bill) => `<div class="owed"><p class="rest">${safe(bill.name)} still needs ${formatMoney(bill.amount)}. It comes first next payday.</p>${button('paidRest', 'I paid it', 'quiet', `data-id="${safe(bill.id)}"`)}</div>`).join('')}
+      ${tell ? `<div class="tell">${tell}</div>` : ''}
+      <div class="bottom actions"><button type="button" class="outline" data-do="paid">I got paid</button>${nav()}</div>
+    </section>
+    <section class="paper stub" aria-label="Bills still to come">
+      ${rows.length ? `<ul>${rows.map((bill) => `<li class="piece"><button type="button" data-do="day" data-day="${bill.i}">${label({ ...bill, amount: formatMoney(bill.amount) })}</button></li>`).join('')}</ul>`
+        : '<p class="piece still">No more bills before your next payday.</p>'}
     </section>`;
 
   return {
     html,
     after: ({ focus }) => { app.focus(focus); return countTo(app.root.querySelector('.big'), amount); },
-    do: { days: () => app.go('days'), paid: () => app.go('payday') },
+    do: {
+      days: () => app.go('days'),
+      day: (pressed) => app.go('days', { day: Number(pressed.dataset.day) }),
+      paid: () => app.go('payday', { early: true }),
+      useLower: () => { app.change({ state: { ...state, usualPaycheck: lower }, lower: null }, 'Undo change'); app.flow = null; app.home({ note: `Later bills are now planned with ${formatMoney(lower)} checks.` }); },
+      paidRest: (pressed) => {
+        const bill = owed.find((b) => String(b.id) === pressed.dataset.id);
+        app.change({ state: { ...state, bills: state.bills.filter((b) => b !== bill) } }, 'Undo paid');
+        app.flow = null;
+        app.home({ note: `${bill.name} is off your list.` });
+      },
+    },
   };
 }
 
@@ -76,11 +102,22 @@ export function daysScreen(app, { period = app.data.period, day }) {
   let at = day ?? Math.max(0, days.findIndex((d) => d.date === app.today));
   const dueOn = period.bills.map((bill) => ({ ...bill, i: Math.max(0, days.findIndex((d) => d.date === bill.due)) }));
 
-  // What happens that day, in words.
+  // What happens that day, or what the balance is for. The parts always add up to it.
+  const madeOf = (i) => {
+    const { date } = days[i];
+    const later = days.slice(i + 1).flatMap((d) => d.bills).reduce((sum, bill) => sum + bill.amount, 0);
+    const parts = [
+      foodLeft(period, date) && `${about(foodLeft(period, date))} for food and gas`,
+      later && `${formatMoney(later)} for bills still to come`,
+      period.hold && `${formatMoney(period.hold)} held for later`,
+      period.kept > 0 && `${formatMoney(period.kept)} you left in checking`,
+    ].filter(Boolean);
+    return parts.length ? `That’s ${list(parts)}.` : 'Everything this check was for is done.';
+  };
   const story = ({ date, bills }, i) => sentences(
-    bills.length ? `${list(bills.map((bill) => `${bill.name} (${formatMoney(bill.amount)})`))} ${bills.length === 1 ? 'goes' : 'go'} out.` : 'No bills this day.',
-    i === last && 'This is before your next check.',
-    i === last && period.hold && `${formatMoney(period.hold)} is held for later.`,
+    bills.length && `${list(bills.map((bill) => `${bill.name} (${formatMoney(bill.amount)})`))} ${bills.length === 1 ? 'goes' : 'go'} out.`,
+    i === last ? 'This is before your next check.' : '',
+    madeOf(i),
   );
   const above = (i) => (days[i].date === app.today ? 'In checking today' : `In checking ${weekdayDate(days[i].date)}`);
   const widest = Math.max(...days.map((d) => about(d.balance).length));
@@ -108,30 +145,33 @@ export function daysScreen(app, { period = app.data.period, day }) {
       const wide = chart.clientWidth, tall = chart.clientHeight, pad = 8;
       x = (i) => pad + ((wide - 2 * pad) * (i + 1)) / days.length;
       y = (cents) => pad + ((highest - cents) / (highest - lowest)) * (tall - 2 * pad);
-      let path = `M${pad} ${y(period.opening)}`;
+      let path = `M${pad} ${y(period.opening)}`, line = path, tears = '';
       days.forEach((d, i) => {
         const bills = d.bills.reduce((sum, bill) => sum + bill.amount, 0);
         path += `L${x(i)} ${y(d.balance + bills)}V${y(d.balance)}`;
+        line += `L${x(i)} ${y(d.balance + bills)}M${x(i)} ${y(d.balance)}`;
+        if (bills) tears += `M${x(i)} ${y(d.balance + bills)}V${y(d.balance)}`;
       });
       svg.setAttribute('viewBox', `0 0 ${wide} ${tall}`);
-      svg.innerHTML = `<path class="under" d="${path}V${y(0)}H${pad}Z"/><path class="zero" d="M${pad} ${y(0)}H${wide - pad}"/><path class="money" d="${path}"/>
-        ${days.map((d, i) => (d.bills.length ? `<circle class="drop" cx="${x(i)}" cy="${y(d.balance)}" r="4"/>` : '')).join('')}
+      svg.innerHTML = `<path class="under" d="${path}V${y(0)}H${pad}Z"/><path class="zero" d="M${pad} ${y(0)}H${wide - pad}"/><path class="money" d="${line}"/><path class="holes" d="${tears}"/>
         <path class="now" d="M0 0V${tall}"/><circle class="spot" r="9"/>`;
-      place();
+      mark();
+    }
+    function mark() {
+      svg.querySelector('.now').setAttribute('transform', `translate(${x(at)} 0)`);
+      svg.querySelector('.spot').setAttribute('transform', `translate(${x(at)} ${y(days[at].balance)})`);
     }
     function place() {
       const d = days[at];
-      showing = d.balance;
       number.textContent = about(d.balance);
       $('[data-above]').textContent = above(at);
       $('[data-story]').textContent = story(d, at);
-      svg.querySelector('.now').setAttribute('transform', `translate(${x(at)} 0)`);
-      svg.querySelector('.spot').setAttribute('transform', `translate(${x(at)} ${y(d.balance)})`);
+      mark();
       slider.value = at;
       slider.setAttribute('aria-valuetext', `${longDate(d.date)}, ${about(d.balance)} in checking. ${story(d, at)}`);
-      app.root.querySelectorAll('[data-day]').forEach((el) => el.toggleAttribute('data-here', Number(el.dataset.day) === at));
+      app.root.querySelectorAll('[data-day]').forEach((el) => el.setAttribute('aria-current', Number(el.dataset.day) === at));
     }
-    const pick = (i) => { const next = Math.min(last, Math.max(0, i)); if (next !== at) { stopCount(); at = next; place(); } };
+    const pick = (i) => { const next = Math.min(last, Math.max(0, i)); if (next !== at) { at = next; place(); } };
     daysScreen.pick = pick;
 
     const follow = (event) => {
@@ -142,21 +182,19 @@ export function daysScreen(app, { period = app.data.period, day }) {
     chart.addEventListener('pointermove', (event) => { if (chart.hasPointerCapture(event.pointerId)) follow(event); });
     slider.addEventListener('input', () => pick(Number(slider.value)));
 
-    const from = showing;
     const watcher = new ResizeObserver(draw);
     draw();
+    place();
     watcher.observe(chart);
-    showing = from;
-    const stopCount = countTo(number, days[at].balance);
     app.focus();
-    return () => { stopCount(); watcher.disconnect(); };
+    return () => watcher.disconnect();
   }
 
   return {
     html, after,
     do: {
       back: () => app.go(inPayday ? 'payday' : 'home', {}, { focus: '.big' }),
-      day: (pressed) => { daysScreen.pick(Number(pressed.dataset.day)); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); },
+      day: (pressed) => { daysScreen.pick(Number(pressed.dataset.day)); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); app.root.querySelector('input[type=range]').focus({ preventScroll: true }); },
     },
   };
 }

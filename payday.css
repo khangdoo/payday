@@ -81,13 +81,16 @@ h1:focus { outline: none; }
   background: var(--copy); color: var(--copy-ink); border-radius: 6px;
   --focus: #14202b; --on-focus: #ffffff;
 }
+/* The instruction is done, so plain paper is what's left. */
+.last.plain { background: var(--paper); color: var(--ink); --copy-soft: var(--soft); }
+.last.plain .primary { background: var(--ink); color: var(--paper); }
 /* With the bills showing above it, the answer has the torn edge they left. */
 [data-bills] .last { border-radius: 0 0 6px 6px; -webkit-mask: var(--holes-top), linear-gradient(#000 0 0) 0 100% / 100% 50% no-repeat; mask: var(--holes-top), linear-gradient(#000 0 0) 0 100% / 100% 50% no-repeat; }
 
 /* ---------- The slip ---------- */
 
 .from > p { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 48px; font-weight: 500; }
-.from > p .quiet { flex: none; padding: 8px 0 8px 16px; text-align: right; }
+.from > p .quiet { flex: none; margin-left: auto; padding: 8px 0 8px 16px; text-align: right; }
 .from .paper { margin-bottom: 10px; }
 [data-moving]:not([data-ready]) .from button { visibility: hidden; }
 
@@ -108,7 +111,8 @@ h1:focus { outline: none; }
 .lead > * { grid-area: 1 / 1; }
 .count .big { width: max-content; text-decoration: none; transform-origin: 0 80%; transition: none; will-change: transform; }
 [data-step]:not([data-moving]) .count { visibility: hidden; }
-[data-moving] .last :is(h1 > .words:first-child, .big) { visibility: hidden; }
+/* Hidden from view only, so a screen reader hears the amount from the start. */
+[data-moving] .last :is(h1 > .words:first-child, .big) { opacity: 0; }
 
 .guide { grid-area: 2 / 1; min-height: 72px; padding-top: 8px; text-align: center; }
 .guide .hint { font-weight: 600; }
@@ -184,9 +188,17 @@ form .actions { margin-top: 20px; }
 .day .explain p { padding-top: 8px; font-weight: 550; }
 h2 { margin: 24px 0 4px; font-size: 1rem; font-weight: 700; }
 .row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
-.next { margin: 0 -18px 12px; padding: 12px 18px 0; background: radial-gradient(circle at 5px 2px, var(--ground) 1.6px, transparent 2px) 0 0 / 10px 4px repeat-x; }
-.next p:first-child { color: var(--soft); font-size: 0.9375rem; }
-.nav { justify-content: space-between; }
+/* Home is what's left of the slip: the bills still attached hang below the number. */
+.stub { flex: none; margin-top: -3px; border-radius: 0; }
+.day:has(+ .stub) { border-radius: 6px 6px 0 0; }
+.stub .piece:first-child::before { content: ""; position: absolute; inset: 1px 0 auto; height: 4px; background: radial-gradient(circle at 5px 2px, var(--ground) 1.6px, transparent 2px) 0 0 / 10px 4px repeat-x; pointer-events: none; }
+.outline { min-height: 52px; padding: 8px 18px; border: 2px solid var(--ink); border-radius: 8px; text-align: center; font-weight: 700; transition: transform 140ms var(--ease-out); }
+.outline:active { transform: scale(0.97); }
+.tell { margin-top: 12px; }
+.tell .quiet, .owed .quiet { padding-left: 0; text-align: left; text-decoration: underline; text-underline-offset: 0.2em; }
+.inline { min-height: 44px; margin: -11px 0; font-weight: 700; color: var(--ink); text-decoration: underline dotted 2px; text-underline-offset: 0.25em; }
+.nav { justify-content: space-between; gap: 0; }
+.nav .quiet { padding-inline: 4px; }
 main > .nav { margin-top: auto; padding-top: 16px; }
 
 .chart { flex: 1 1 180px; min-height: 140px; max-height: 340px; position: relative; margin: 12px -10px 0; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
@@ -196,18 +208,25 @@ main > .nav { margin-top: auto; padding-top: 16px; }
 .under { fill: var(--share-fill); }
 .money { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
 .zero { stroke: var(--soft); stroke-width: 1; }
-.drop { fill: var(--ink); }
+.holes { fill: none; stroke: var(--ink); stroke-width: 5; stroke-dasharray: 0.1 10; stroke-linecap: round; }
 .now { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 0.1 6; stroke-linecap: round; }
 .spot { fill: var(--paper); stroke: var(--ink); stroke-width: 4; }
 .ends { display: flex; justify-content: space-between; color: var(--soft); font-size: 0.875rem; }
 .day .due, .day h2 + ul { margin: 12px -18px 0; }
 .day h2 + ul { margin-top: 0; }
-.due [data-here] { background: var(--share-fill); }
+.due [aria-current=true] { background: var(--share-fill); }
+.due [aria-current=true] .name { font-weight: 750; text-decoration: underline; text-underline-offset: 0.2em; }
 .piece.still { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-height: var(--row); padding: 8px 18px; }
-.days [data-story] { min-height: 2.8em; }
+.days [data-story] { min-height: 4.2em; }
+/* The line draws out from under the number, which hasn't moved. */
+.chart svg { clip-path: inset(-12px -12px -12px -12px); transition: clip-path 260ms var(--ease-out); }
+.due, .ends { transition: opacity 160ms var(--ease-out); }
+@starting-style { .chart svg { clip-path: inset(-12px 100% -12px -12px); } .due, .ends { opacity: 0; } }
 
 .bar { height: 20px; margin-top: 12px; border: 2px solid var(--ink); border-radius: 6px; overflow: hidden; }
 .bar span { display: block; height: 100%; width: var(--share); background: var(--ink); }
+
+@media (forced-colors: active) { .bar span { background: CanvasText; } .line select { appearance: auto; } }
 
 /* ---------- Forms ---------- */
 

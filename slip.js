@@ -166,11 +166,13 @@ export function startSlip(screen, slip, { play, onReady }) {
   const startedAt = performance.now();
   const nearest = (x) => rests.reduce((best, rest) => (Math.abs(rest - x) < Math.abs(best - x) ? rest : best));
 
+  const TAP = 250; // held longer than this, it's a pause to read, not a tap
+
   function down(event) {
     dragged = false;
     if (event.button || touch || !fits || still.matches || event.target.closest('.guide')) return;
     if (screen.hasAttribute('data-bills')) return;
-    touch = { id: event.pointerId, x: event.clientX, y: event.clientY, from: p, trail: [], was: { playing, target, speed } };
+    touch = { id: event.pointerId, time: event.timeStamp, x: event.clientX, y: event.clientY, from: p, trail: [], was: { playing, target, speed } };
     hold(); // caught, wherever it is
   }
 
@@ -192,11 +194,11 @@ export function startSlip(screen, slip, { play, onReady }) {
 
   function up(event) {
     if (event.pointerId !== touch?.id) return;
-    const { trail, was } = touch;
+    const { trail, was, time: began } = touch;
     touch = null;
     if (!dragged) {
       // A tap skips to the answer. One left over from the last screen doesn't.
-      if (event.type === 'pointerup' && performance.now() - startedAt > DOUBLE_TAP) return go(end);
+      if (event.type === 'pointerup' && performance.now() - startedAt > DOUBLE_TAP) return go(event.timeStamp - began < TAP ? end : nearest(p));
       ({ playing, target, speed } = was);
       return playing || target !== null ? run() : undefined;
     }
@@ -231,7 +233,7 @@ export function dropAway(piece, over) {
   piece.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
   over.append(piece);
   piece.animate(
-    [0, 0.25, 0.5, 0.75, 1].map((t) => ({ transform: `translateY(${t * BILL + t ** 3 * innerHeight}px) rotate(${5 * t * t}deg)` })),
+    Array.from({ length: 13 }, (_, i) => i / 12).map((t) => ({ transform: `translateY(${t * BILL + t ** 3 * innerHeight}px) rotate(${5 * t * t}deg)` })),
     { duration: 420, fill: 'forwards' },
   ).finished.then(() => piece.remove(), () => {});
 }

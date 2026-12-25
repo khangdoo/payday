@@ -5,7 +5,7 @@
 //        enter -> finished (nothing left to move)
 //        enter -> short -> finished (not enough for bills)
 import {
-  planPayday, changeAmount, mostYouCanMove, finishPayday, startPeriod, targetFor, defaultPriorities, formatMoney, parseMoney,
+  planPayday, changeAmount, mostYouCanMove, finishPayday, carryOver, startPeriod, targetFor, defaultPriorities, formatMoney, parseMoney,
 } from './money.js';
 import { longDate, monthDay, shortDate, list, sentences } from './words.js';
 
@@ -121,8 +121,8 @@ export function createFlow(state, today, saved) {
     now.done.forEach((move, i) => extra.push({ key: `moved-${i}`, name: move.kind === 'expenses' ? 'Savings' : move.debtName ?? move.name, note: 'moved', amount: move.amount, math: 'You marked this as moved.' }));
 
     const bills = plan.bills.map((bill, i) => ({
-      key: `bill-${i}`, name: bill.name, note: `due ${shortDate(bill.due)}`, amount: bill.amount,
-      math: bill.due === plan.nextPayday
+      key: `bill-${i}`, name: bill.name, note: bill.rest ? 'from last time' : `due ${shortDate(bill.due)}`, amount: bill.amount,
+      math: bill.rest ? 'An earlier check didn’t reach this, so it comes first. If you’ve paid it, take it off in My plan.' : bill.due === plan.nextPayday
         ? `Due ${longDate(bill.due)}, the same day as your next payday. This check covers it.`
         : `Due ${longDate(bill.due)}, before your next payday.`,
     }));
@@ -239,7 +239,7 @@ export function createFlow(state, today, saved) {
   function short() {
     const { gap, fromSavings, stillShort, bills, foodShort } = now.plan.shortfall;
     const missing = bills.filter((bill) => bill.short);
-    const says = [foodShort && 'some of your food and gas', ...missing.map((bill) => `${bill.name}, due ${monthDay(bill.due)}`)].filter(Boolean);
+    const says = [foodShort && 'some of your food and gas', ...missing.map((bill) => (bill.rest ? bill.name : `${bill.name}, due ${monthDay(bill.due)}`))].filter(Boolean);
     return {
       gap: formatMoney(gap),
       text: `It doesn’t fully cover ${list(says)}.`,
@@ -254,7 +254,7 @@ export function createFlow(state, today, saved) {
       ].filter(Boolean))} is ${formatMoney(gap)} short.`,
       // Soonest first, so it's clear what this check reaches.
       lines: bills.map((bill) => ({
-        name: bill.name, note: `due ${shortDate(bill.due)}`,
+        name: bill.name, note: bill.rest ? 'from last time' : `due ${shortDate(bill.due)}`,
         amount: !bill.short ? 'Covered' : `${formatMoney(bill.short)} short`,
       })),
     };
@@ -268,7 +268,7 @@ export function createFlow(state, today, saved) {
     const first = bills.find((bill) => bill.short);
     return {
       title: `${formatMoney(left)} still to find`,
-      text: sentences(first ? `${first.name} is the first one to ask about. Asking before it’s due usually helps.` : 'Bills come after food and gas, so nothing else is due.', next),
+      text: sentences(first ? `${first.name} is the first one to ask about. Asking before it’s due usually helps. What’s unpaid comes first next payday.` : 'Bills come after food and gas, so nothing else is due.', next),
     };
   }
 
@@ -309,7 +309,10 @@ export function createFlow(state, today, saved) {
     setNextPayday: (date) => { today = { ...today, nextPayday: date }; },
     snapshot: () => ({ now, history, today }),
     // The person's data once the payday is finished, and the pay period it starts.
-    result: () => finishPayday(state, { ...now.plan, moves: now.done, shortfall: now.fromSavings ? now.plan.shortfall : null }, 'done'),
+    result: () => carryOver(
+      finishPayday(state, { ...now.plan, moves: now.done, shortfall: now.fromSavings ? now.plan.shortfall : null }, 'done'),
+      now.plan, now.fromSavings,
+    ),
     period: (previous) => startPeriod(previous, now.plan, {
       moved: sum(now.done) + (now.moves ? sum(now.moves.moves) : 0),
       fromSavings: now.fromSavings,

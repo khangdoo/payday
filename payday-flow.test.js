@@ -181,7 +181,7 @@ describe('the slip animation', () => {
 describe('a check that is too small', () => {
   test('says the gap, what it misses and what savings can do', () => {
     const { short } = start('900').view();
-assert.equal(short.text, 'It doesn’t fully cover Rent, due January 5 and Phone, due January 15.');
+    assert.equal(short.text, 'It doesn’t fully cover Rent, due January 5 and Phone, due January 15.');
     assert.equal(short.savings, 'Savings can cover all of it and still have $70.');
   });
   test('savings only moves if the person says so', () => {
@@ -194,7 +194,7 @@ assert.equal(short.text, 'It doesn’t fully cover Rent, due January 5 and Phone
     flow.keepSavings();
     assert.deepEqual(says(flow), ['finished', '$110 still to find']);
     assert.equal(flow.result().savings, 18_000);
-    assert.equal(flow.period(null).short, 11_000);
+    assert.equal(flow.result().bills.filter((bill) => bill.rest).reduce((sum, bill) => sum + bill.amount, 0), 11_000);
   });
   test('works with no savings, no bills and a $0 check', () => {
     assert.equal(start('0', { savings: 0 }).view().short.fromSavings, '');

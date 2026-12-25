@@ -27,7 +27,7 @@ export function planScreen(app) {
       <h1 class="sr" tabindex="-1">My plan</h1>
       ${group('Pay', row('pay', { name: 'Usual paycheck', note: often(state.schedule), amount: formatMoney(state.usualPaycheck) })
         + row('food', { name: 'Food and gas', note: 'each payday', amount: formatMoney(state.foodAndGas) }))}
-      ${group('Bills', waiting(state).map((bill) => row(`bill:${bill.id}`, { name: bill.name, note: bill.date ? `once, ${monthDay(bill.date)}` : `the ${ordinal(bill.dueDay)}`, amount: formatMoney(bill.amount) })).join('') + add('bill:new', 'Add a bill'))}
+      ${group('Bills', waiting(state).map((bill) => row(`bill:${bill.id}`, { name: bill.name, note: bill.rest ? 'from last time' : bill.date ? `once, ${monthDay(bill.date)}` : `the ${ordinal(bill.dueDay)}`, amount: formatMoney(bill.amount) })).join('') + add('bill:new', 'Add a bill'))}
       ${group('Savings and debts', row('savings', { name: 'Savings', amount: formatMoney(state.savings) })
         + state.debts.filter((debt) => debt.balance > 0).map((debt) => row(`debt:${debt.id}`, { name: debt.name, note: `${debt.rate}% interest`, amount: formatMoney(debt.balance) })).join('') + add('debt:new', 'Add a debt'))}
       ${group('Where extra money goes, in order', state.priorities.map((p) => {
@@ -97,16 +97,16 @@ const forms = {
     save: (values, errors) => ({ ...state, savings: money(values, 'savings', errors) }),
   }),
 
-  bill: ({ state, today }, id) => {
+  bill: ({ state, today, draft }, id) => {
     const bill = state.bills.find((b) => String(b.id) === id);
     const next = bill && (bill.date ?? billsDue([bill], addDays(today, -1), addDays(today, 62))[0]?.due);
     return {
       title: bill ? bill.name : 'Add a bill',
       fields: [
-        { name: 'name', label: 'Name', value: bill?.name },
-        { name: 'amount', label: 'Amount', type: 'money', value: bill?.amount, hint: 'For a debt, use the smallest payment allowed.' },
-        { name: 'date', label: 'Next due', type: 'date', value: next, min: bill ? undefined : today },
-        { name: 'monthly', label: 'Repeats every month', type: 'check', value: !bill?.date },
+        { name: 'name', label: 'Name', value: bill?.name ?? draft?.name },
+        { name: 'amount', label: 'Amount', type: 'money', value: bill?.amount ?? draft?.amount, hint: 'For a debt, use the smallest payment allowed.' },
+        { name: 'date', label: 'Next due', type: 'date', value: next ?? draft?.date, min: bill ? undefined : today },
+        { name: 'monthly', label: 'Repeats every month', type: 'check', value: draft ? draft.monthly : !bill?.date },
       ],
       save(values, errors) {
         const facts = { id: bill?.id ?? crypto.randomUUID(), name: words(values, 'name', errors), amount: money(values, 'amount', errors, { zero: false }) };
@@ -168,11 +168,11 @@ const forms = {
   },
 };
 
-export function editScreen(app, { item }) {
+export function editScreen(app, { item, draft }) {
   if (item === 'priorities') return orderScreen(app);
   const [kind, id] = item.split(/:(.*)/s);
-  const form = forms[kind]({ state: app.data.state, today: app.today }, id);
-  const leave = () => (form.back ? app.go('edit', { item: form.back }) : app.go('plan'));
+  const form = forms[kind]({ state: app.data.state, today: app.today, draft }, id);
+  const leave = () => (app.data.again && item === 'savings' ? app.home() : form.back ? app.go('edit', { item: form.back }) : app.go('plan'));
   const show = (often) => form.fields.forEach(({ name, on }) => {
     if (on) app.root.querySelector(`[name="${name}"]`).closest('.line').hidden = !on.includes(often);
   });
@@ -196,9 +196,11 @@ export function editScreen(app, { item }) {
         const covered = app.data.state.billsCoveredThrough;
         const early = item === 'bill:new' && covered && values.date <= covered && values.date >= app.today;
         const added = early && state.bills.at(-1);
-        if (!early || values.monthly) app.change({ state }, 'Undo change');
+        if (early) {
+          return void app.go('surprise', { bill: { name: added.name, amount: added.amount, date: values.date }, plan: { bill: added, monthly: Boolean(values.monthly) } });
+        }
+        app.change({ state }, 'Undo change');
         app.flow = null;
-        if (early) return void app.go('surprise', { bill: { name: added.name, amount: added.amount, date: values.date } });
         leave();
       },
     },
@@ -258,18 +260,18 @@ export function dataScreen(app, { confirm, incoming, message } = {}) {
     return {
       html: `${topLine('My data', close)}<section class="day" aria-label="Delete everything"><h1 tabindex="-1">Delete everything?</h1>
         <p class="why">Your bills, savings, debts and paydays will be gone from this device. This is the one thing Payday can’t undo.</p>
-        <div class="bottom actions">${button('erase', 'Delete everything', 'primary')}<div class="others">${button('data', 'Keep my data')}</div></div></section>`,
+        <div class="bottom actions">${button('data', 'Keep my data', 'primary')}<div class="others">${button('erase', 'Delete everything')}</div></div></section>`,
       do: { plan: () => app.go('plan'), data: () => app.go('data'), erase: () => { app.erase(); app.home(); } },
     };
   }
 
   return {
-    html: `${topLine('My data', close)}<section class="day" aria-label="My data"><h1 tabindex="-1">Your data stays here</h1>
-      <p class="why">It’s saved on this device and nowhere else. If you lose the device or clear the browser, it’s gone, so keep a copy somewhere safe.</p>
-      <p class="rest" role="status">${message ? safe(message) : ''}</p>
-      <div class="bottom actions">${has ? button('export', 'Save a copy', 'primary') : ''}
-        <div class="others">${button('choose', 'Bring back a copy')}${has ? button('delete', 'Delete everything') : ''}</div>
+    html: `${topLine('My data', close)}<section class="day" aria-label="My data"><h1 tabindex="-1">${has ? 'Your data stays here' : 'Bring back your copy'}</h1>
+      <p class="why">${has ? 'It’s saved on this device and nowhere else. If you lose the device or clear the browser, it’s gone, so keep a copy somewhere safe.' : 'Choose the file you saved. Its name starts with payday-export.'}</p>
+      <p class="rest" role="status" tabindex="-1">${message ? safe(message) : ''}</p>
+      <div class="bottom actions">${has ? `${button('export', 'Save a copy', 'primary')}<div class="others">${button('choose', 'Bring back a copy')}${button('delete', 'Delete everything')}</div>` : button('choose', 'Choose the file', 'primary')}
         <input type="file" accept=".json,application/json" hidden></div></section>`,
+    after: () => { app.focus(message ? '[role=status]' : undefined); return () => {}; },
     do: {
       plan: () => app.go('plan'),
       delete: () => app.go('data', { confirm: 'delete' }),

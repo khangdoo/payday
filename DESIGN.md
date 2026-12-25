@@ -80,7 +80,7 @@ Cool blue-gray and white paper, with one strong yellow that means "this is your 
 
 Light or dark follows the phone's setting. There is no switch in the app.
 
-**The One Yellow Rule.** Yellow belongs to the answer. Nothing else on the screen may be yellow.
+**The One Yellow Rule.** Yellow belongs to the answer. Nothing else on the screen may be yellow. Once the instruction is done, the yellow piece drops away and plain paper is left.
 
 ## Typography
 
@@ -114,7 +114,11 @@ Flat, with no shadows. The gap at the tear is what separates the answer from the
 ## Components
 
 - **Piece:** name and due date on the left, amount on the right, at least 48px tall. Tap it to see the math right below it. Each one opens and closes on its own.
-- **Dotted underline:** marks every amount that opens its math, using the same dots as the perforations. Never put it on a number that does nothing.
+- **Home (the number):** what's left of the slip. The number is on the paper, and the bills this check still has to pay hang below it, attached by perforations. More than three fold into one row.
+- **The two weeks:** the same sheet and the same number in the same place. The line drops at each bill as a row of tear dots. The words under the number always add up to it.
+- **Outline button:** an action that's available but not needed right now, like "I got paid" on home.
+- **Unpaid bills:** what a check couldn't reach stays on home and comes first next payday, until the person says it's paid.
+- **Dotted underline:** marks every amount that opens its math (on home, that's the day by day view), using the same dots as the perforations. Never put it on a number that does nothing.
 - **Answer piece:** the amount, where it goes, one sentence on why, then the buttons.
 - **Primary button:** dark ink on yellow, 56px tall, one per screen.
 - **Quiet buttons:** text only, 48px tall, 8px apart.
@@ -127,6 +131,9 @@ Flat, with no shadows. The gap at the tear is what separates the answer from the
 - One number drives everything, so the slip can be caught, dragged back or skipped at any moment. 84px of finger travel takes out one bill. A flick takes the rest. Letting go settles with a 0.55s spring and no bounce.
 - The big number never leaves its place. It counts down, then grows into the answer.
 - A move marked as done drops away the same way (420ms). Undo, Skip, Cancel and Change amount never animate.
+- Opening the two weeks draws the line from the left in 260ms. The number swaps without counting, because it now means something else.
+- On home, the number counts for 280ms only when its own amount changed.
+- Holding the slip still pauses it. Only a quick tap skips.
 - Math opens in 200ms. Buttons press in 140ms.
 - With reduced motion on, finished results show at once.
 
@@ -138,7 +145,8 @@ Flat, with no shadows. The gap at the tear is what separates the answer from the
 - **Do** say what happened in plain words: "Nothing moved this time."
 - **Do** keep every part of the paycheck visible, so the pieces add up to the total.
 - **Do** show the full size of a bill when only part of it is held: "held toward $1,310."
-- **Do** ignore taps for half a second after a new step appears, so a double tap can't answer it.
+- **Do** ignore taps for half a second after a new step appears, so a double tap can't answer it. Closing the two weeks is the exception.
+- **Do** keep what someone typed when they go back, get interrupted or change their plan.
 
 ### Don't:
 

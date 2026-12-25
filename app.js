@@ -53,6 +53,13 @@ export const app = {
   payday() {
     const { state, flow } = app.data;
     app.flow ??= createFlow(state, { date: app.today, nextPayday: comingPayday(state, app.today) }, flow ?? undefined);
+    // Back from changing the plan: same paycheck, new answer.
+    const { again } = app.data;
+    if (again) {
+      if (again.until > app.today) app.flow.setNextPayday(again.until);
+      app.flow.enterPaycheck(String(again.paycheck / 100));
+      app.change({ again: null, flow: app.flow.snapshot() }, null);
+    }
     return app.flow;
   },
 
@@ -60,14 +67,14 @@ export const app = {
   home(options) {
     if (app.broken !== undefined) return app.go('broken', {}, options);
     if (!app.data) return app.go('setup', {}, options);
-    const { period, flow } = app.data;
-    if (flow || !period || period.nextPayday <= app.today) return app.go('payday', {}, options);
-    app.go('home', {}, options);
+    const { period, flow, again } = app.data;
+    if (flow || again || !period || period.nextPayday <= app.today) return app.go('payday', {}, options);
+    app.go('home', { note: options?.note }, options);
   },
 
   go(next, nextParams = {}, options = {}) {
     // The phone's back button goes home from any screen.
-    const top = ['home', 'payday', 'setup', 'broken'].includes(next);
+    const top = ['home', 'payday', 'setup', 'broken'].includes(next) && !nextParams.early;
     if (!options.fromBack) history[top || history.state?.inner ? 'replaceState' : 'pushState']({ inner: !top }, '');
     [name, params] = [next, nextParams];
     app.draw(options);
@@ -103,13 +110,14 @@ export const app = {
 const DOUBLE_TAP = 500;
 
 root.addEventListener('click', (event) => {
-  if (event.detail && performance.now() - shownAt < DOUBLE_TAP) return event.preventDefault();
+  // Closing the day by day view answers nothing, so that works almost at once.
+  if (event.detail && performance.now() - shownAt < (name === 'days' ? 200 : DOUBLE_TAP)) return event.preventDefault();
   const pressed = event.target.closest('[data-do]');
   if (pressed) {
     const action = pressed.dataset.do;
     if (action === 'home') return app.home();
     if (action === 'go') return app.go(pressed.dataset.to, { item: pressed.dataset.item });
-    if (action === 'undoChange') { app.undo(); return app.home(); }
+    if (action === 'undoChange') { app.undo(); return name === 'plan' ? app.draw() : app.home(); }
     return screen.do[action](pressed);
   }
   const number = event.target.closest('[data-math]');
@@ -132,6 +140,7 @@ root.addEventListener('submit', (event) => {
   const errors = screen.submit[form.dataset.submit](values, event.submitter?.value);
   if (!errors) return;
   if (typeof errors === 'string') return complain(form.querySelector('.note'), form.elements.amount, errors);
+  clearNote(form);
   form.querySelectorAll('.wrong').forEach((el) => { el.textContent = ''; });
   form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
   const entries = Object.entries(errors);
@@ -157,14 +166,18 @@ root.addEventListener('input', ({ target }) => {
   target.removeAttribute('aria-invalid');
   const wrong = document.getElementById(`${target.id}-error`);
   if (wrong) wrong.textContent = '';
-  const note = target.form?.querySelector('.note[data-error]');
+  if (target.form) clearNote(target.form);
+});
+
+function clearNote(form) {
+  const note = form.querySelector('.note[data-error]');
   if (!note) return;
   note.textContent = note.dataset.hint;
   note.removeAttribute('data-error');
-});
+}
 
 root.addEventListener('change', (event) => screen.changed?.(event.target));
-addEventListener('popstate', () => app.home({ fromBack: true }));
+addEventListener('popstate', () => { if (!screen.back?.()) app.home({ fromBack: true }); });
 
 // An app left open overnight wakes up on the right day.
 document.addEventListener('visibilitychange', () => {

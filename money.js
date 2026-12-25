@@ -354,6 +354,25 @@ export function finishPayday(state, plan, choice) {
   return next;
 }
 
+// What a short check leaves unpaid after any help from savings. Like the check
+// itself, that help goes to food first, then to bills in the order they're due.
+function stillOwed(plan, fromSavings) {
+  let help = fromSavings;
+  const after = (short) => { const used = Math.min(help, short); help -= used; return short - used; };
+  const { foodShort = 0, bills = [] } = plan.shortfall ?? {};
+  return { food: after(foodShort), bills: bills.map((bill) => ({ ...bill, short: after(bill.short) })).filter((bill) => bill.short) };
+}
+
+// Bills the check didn't reach stay on the list and come first next payday, so
+// the next check never calls that money spare. `rest` marks them.
+export function carryOver(state, plan, fromSavings = 0) {
+  const date = addDays(state.billsCoveredThrough, 1);
+  const owed = stillOwed(plan, fromSavings).bills.map((bill) => ({
+    id: `rest-${bill.id}-${bill.due}`, name: bill.rest || bill.short === bill.amount ? bill.name : `Rest of ${bill.name}`, amount: bill.short, date, rest: true,
+  }));
+  return owed.length ? { ...state, bills: [...state.bills, ...owed] } : state;
+}
+
 // ---------- Between paydays ----------
 
 // What this check has to do until the next one:
@@ -363,15 +382,18 @@ export function finishPayday(state, plan, choice) {
 // `previous` matters only when a check comes before the last one ran out.
 export function startPeriod(previous, plan, { moved = 0, fromSavings = 0 } = {}) {
   const gap = plan.shortfall?.gap ?? 0;
+  // Only what this check and savings can really pay. carryOver keeps the rest.
+  const owed = stillOwed(plan, fromSavings);
+  const unpaid = (bill) => owed.bills.find((b) => b.id === bill.id && b.due === bill.due)?.short ?? 0;
   const period = {
     date: plan.date,
     nextPayday: plan.nextPayday,
     opening: plan.available + fromSavings - moved,
-    foodAndGas: plan.foodAndGas,
-    bills: plan.bills.map(({ name, amount, due }) => ({ name, amount, due })),
+    foodAndGas: plan.foodAndGas - owed.food,
+    bills: plan.bills.map((bill) => ({ name: bill.name, amount: bill.amount - unpaid(bill), due: bill.due })).filter((bill) => bill.amount),
     hold: plan.hold,
     kept: gap ? 0 : plan.left - moved,
-    short: gap - fromSavings,
+    short: 0,
   };
   if (!previous || previous.nextPayday <= plan.date) return period;
 
@@ -394,8 +416,9 @@ export function foodLeft(period, date) {
   return period.foodAndGas - Math.round((period.foodAndGas * gone) / days);
 }
 
-// What should be in checking at the end of each day, through the next payday but
-// before that check arrives.
+// What should be in checking each day once that day's bills are paid and before
+// that day's food is bought, so it always matches foodLeft. The last day is the next
+// payday, before that check arrives.
 export function dayByDay(period) {
   const count = daysBetween(period.date, period.nextPayday);
   let billsSoFar = 0;
@@ -403,7 +426,7 @@ export function dayByDay(period) {
     const date = addDays(period.date, i);
     const bills = period.bills.filter((bill) => bill.due === date || (i === 0 && bill.due < date));
     billsSoFar += total(bills);
-    const food = period.foodAndGas - foodLeft(period, addDays(date, 1));
+    const food = period.foodAndGas - foodLeft(period, date);
     return { date, bills, balance: period.opening - food - billsSoFar };
   });
 }
