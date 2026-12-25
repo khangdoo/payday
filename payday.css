@@ -292,7 +292,7 @@ main > .nav { margin-top: auto; padding-top: 16px; }
 .pick legend { padding: 0 8px 6px; font-weight: 600; }
 .pick button { min-height: 44px; border-radius: 14px; text-align: center; font-weight: 600; font-size: min(1.0625rem, 5vw); transition: transform 140ms var(--ease-out); }
 .pick button:active { transform: scale(0.94); background: var(--share-fill); }
-.pick [aria-current] { background: var(--ink); color: var(--paper); }
+.pick :is([aria-current], [aria-pressed=true]) { background: var(--ink); color: var(--paper); }
 
 /* ---------- My plan ---------- */
 

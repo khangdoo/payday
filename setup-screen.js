@@ -1,7 +1,7 @@
 // First run: paycheck, next payday, biggest bills, and then an answer. Everything
 // else can wait. Food and gas comes with the answer, because without it the app
 // would tell people to put away money they need.
-import { newState, parseMoney, formatMoney, addDays, daysBetween, planPayday } from './money.js';
+import { newState, parseMoney, formatMoney, addDays, comingPayday, planPayday } from './money.js';
 import { saveSetup, loadSetup, eraseSetup } from './store.js';
 import { button, label, line, moneyField, topLine, safe } from './parts.js';
 import { monthDay, weekdayDate, list, ordinal } from './words.js';
@@ -13,15 +13,16 @@ const DEBTS = new Set(['Credit card', 'Loan']);
 const fresh = () => ({ step: 'paycheck', paycheck: null, nextPayday: null, bills: [] });
 let draft = loadSetup() ?? fresh();
 
-// A first guess at how often someone is paid. They can fix it in My plan.
-function guessSchedule(from, next) {
-  const days = daysBetween(from, next);
-  if (days <= 10) return { everyDays: 7 };
-  return days <= 20 ? { everyDays: 14 } : { monthDays: [Number(next.slice(8))] };
-}
+// A setup someone left halfway, from before the app asked this.
+if (draft.step !== 'paycheck' && !draft.schedule) draft.step = 'often';
+
+const OFTEN = [['week', 'Every week'], ['2weeks', 'Every 2 weeks'], ['twice', 'Twice a month'], ['month', 'Once a month']];
+
+// The days of a month to tap. Each button is described by `look`.
+const dayGrid = (words, look) => `<fieldset class="pick"><legend>${words}</legend>${Array.from({ length: 31 }, (_, i) => `<button ${look(i + 1)} aria-label="The ${ordinal(i + 1)}">${i + 1}</button>`).join('')}</fieldset>`;
 
 const stateFor = (app, food = 0) => newState({
-  usualPaycheck: draft.paycheck, foodAndGas: food, schedule: guessSchedule(app.today, draft.nextPayday), bills: draft.bills,
+  usualPaycheck: draft.paycheck, foodAndGas: food, schedule: draft.schedule, bills: draft.bills,
 });
 
 export function setupScreen(app) {
@@ -31,7 +32,7 @@ export function setupScreen(app) {
     history.pushState({ inner: true }, '');
     app.draw(options);
   };
-  const before = { payday: 'paycheck', bills: 'payday', bill: 'bills', food: 'bills' }[draft.step];
+  const before = { often: 'paycheck', payday: 'often', bills: 'payday', bill: 'bills', food: 'bills' }[draft.step];
   // The phone's back button goes back one question.
   const goBack = () => { if (!before) return false; draft.step = before; saveSetup(draft); app.draw(); return true; };
   const { today } = app;
@@ -46,13 +47,28 @@ export function setupScreen(app) {
         <p class="fine">Payday is for learning, not financial advice. What you type stays on this device.</p>
         <div class="others">${button('go', 'I have a saved file', 'quiet', 'data-to="data"')}</div>`,
     }),
-    payday: () => ({
-      html: `${topLine('Payday', button('back', 'Back'))}<form class="paper entry" data-submit="payday" novalidate>
-        <h1 tabindex="-1">When is your next payday?</h1>
-        <div class="choices">${[7, 14].map((n) => button('soon', `<span>In ${n / 7 === 1 ? 'a week' : '2 weeks'}</span> <small>${weekdayDate(addDays(today, n))}</small>`, 'choice', `data-days="${n}"`)).join('')}</div>
-        ${line({ name: 'date', label: 'Or pick a date', type: 'date', value: draft.nextPayday, min: addDays(today, 1), max: addDays(today, 92) })}
-        <div class="actions"><button class="primary">Next</button></div></form>`,
+    often: () => ({
+      html: `${topLine('Payday', button('back', 'Back'))}<section class="paper entry" aria-label="Your pay">
+        <h1 tabindex="-1">How often do you get paid?</h1>
+        <p class="note">If it changes, pick the closest one. You can set the date each payday.</p>
+        <div class="choices">${OFTEN.map(([key, words]) => button('often', words, 'choice', `data-often="${key}"`)).join('')}</div></section>`,
     }),
+    payday: () => {
+      const { often, days = [] } = draft;
+      const page = (title, inside, form = '') => `${topLine('Payday', button('back', 'Back'))}<${form ? 'form' : 'section'} class="paper entry" ${form || 'aria-label="Your pay"'}>
+        <h1 tabindex="-1">${title}</h1>${inside}</${form ? 'form' : 'section'}>`;
+      if (often === 'month') {
+        return { html: page('Which day do you get paid?', dayGrid('Tap 31 for the last day of the month', (day) => `type="button" data-do="payDay" data-day="${day}"`)) };
+      }
+      if (often === 'twice') {
+        return { html: page('Which days do you get paid?', `<div class="choices">${[[1, 15, '1st and 15th'], [15, 31, '15th and last day']].map(([a, b, words]) => button('payDays', words, 'choice', `data-days="${a},${b}"`)).join('')}</div>
+          ${dayGrid(days.length ? 'Now tap the other day' : 'Or tap both days', (day) => `type="button" data-do="payDay" data-day="${day}" aria-pressed="${days.includes(day)}"`)}`) };
+      }
+      const n = often === 'week' ? 7 : 14;
+      return { html: page('When is your next payday?', `<div class="choices">${button('soon', `<span>In ${n === 7 ? 'a week' : '2 weeks'}</span> <small>${weekdayDate(addDays(today, n))}</small>`, 'choice', `data-days="${n}"`)}</div>
+        ${line({ name: 'date', label: 'Or pick a date', type: 'date', value: draft.nextPayday, min: addDays(today, 1), max: addDays(today, 92) })}
+        <div class="actions"><button class="primary">Next</button></div>`, 'data-submit="payday" novalidate') };
+    },
     bills: () => {
       const left = COMMON.filter((name) => !draft.bills.some((bill) => bill.name === name));
       return {
@@ -74,7 +90,7 @@ export function setupScreen(app) {
         <div ${name ? 'data-first' : ''}>${moneyField('Amount each month', bill?.amount)}</div>
         <p class="note" id="note" aria-live="polite">${DEBTS.has(name) ? 'Use the smallest payment allowed each month.' : 'What you pay each month.'}</p>
         <button class="sr" tabindex="-1" aria-hidden="true">Next</button>
-        <fieldset class="pick"><legend>${bill ? 'Day it’s due' : 'Tap the day it’s due'}</legend>${Array.from({ length: 31 }, (_, i) => `<button value="${i + 1}" aria-label="The ${ordinal(i + 1)}" ${bill?.dueDay === i + 1 ? 'aria-current="true"' : ''}>${i + 1}</button>`).join('')}</fieldset>
+        ${dayGrid(bill ? 'Day it’s due' : 'Tap the day it’s due', (day) => `value="${day}" ${bill?.dueDay === day ? 'aria-current="true"' : ''}`)}
         ${bill ? `<div class="actions"><button class="primary" value="${bill.dueDay}">Save</button><div class="others">${button('remove', 'Remove')}</div></div>` : ''}</form>`,
       };
     },
@@ -111,6 +127,14 @@ export function setupScreen(app) {
     app.home();
   };
 
+  // Pay that lands on set days of the month, so the next date can be worked out.
+  function paidOn(days) {
+    draft.days = [];
+    draft.schedule = { monthDays: days.sort((a, b) => a - b) };
+    draft.nextPayday = comingPayday({ schedule: draft.schedule, nextPayday: null }, today);
+    show('bills');
+  }
+
   // Adds the bill, or saves a change to it. Returns what's wrong, or nothing.
   function keepBill(values, day) {
     const old = draft.bills[draft.at];
@@ -134,7 +158,7 @@ export function setupScreen(app) {
         const cents = parseMoney(amount);
         if (cents === null) return 'Enter a dollar amount, like 1,250.';
         draft.paycheck = cents;
-        show('payday');
+        show('often');
       },
       payday: ({ date }) => {
         if (!date || date <= today) return { date: 'Pick a date after today.' };
@@ -151,6 +175,20 @@ export function setupScreen(app) {
     do: {
       back: goBack,
       soon: (pressed) => { draft.nextPayday = addDays(today, Number(pressed.dataset.days)); show('bills'); },
+      often: ({ dataset: { often } }) => {
+        Object.assign(draft, { often, days: [], nextPayday: null, schedule: { everyDays: often === 'week' ? 7 : 14 } });
+        show('payday');
+      },
+      payDays: (pressed) => paidOn(pressed.dataset.days.split(',').map(Number)),
+      payDay: (pressed) => {
+        const day = Number(pressed.dataset.day);
+        const { often, days = [] } = draft;
+        if (often === 'month') return paidOn([day]);
+        draft.days = days.includes(day) ? [] : [...days, day];
+        if (draft.days.length === 2) return paidOn(draft.days);
+        saveSetup(draft);
+        app.draw({ focus: `[data-day="${day}"]` });
+      },
       add: (pressed) => { draft.at = null; draft.name = pressed.dataset.name; show('bill'); },
       edit: (pressed) => { draft.at = Number(pressed.dataset.i); show('bill'); },
       remove: () => { draft.bills.splice(draft.at, 1); show('bills'); },
